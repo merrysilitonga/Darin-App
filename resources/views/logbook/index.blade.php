@@ -241,6 +241,7 @@
                     $badgeClass = match ($monthStatus) {
                         'Disetujui' => 'border-green-200 bg-green-50 text-green-700',
                         'Menunggu Approval' => 'border-amber-200 bg-amber-50 text-amber-700',
+                        'Perlu Revisi' => 'border-red-200 bg-red-50 text-red-700',
                         default => 'border-gray-200 bg-gray-100 text-gray-600',
                     };
                 @endphp
@@ -296,17 +297,18 @@
                 </p>
 
                 <p class="mt-1 text-xs text-green-700">
-                    Seluruh entri bulan ini sudah diperiksa dan tidak dapat diubah lagi.
+                    Entri yang sudah disetujui tidak dapat diubah. Entri untuk tanggal lain masih bisa ditambahkan dan dikirim.
                 </p>
             </div>
-        @elseif ($monthLocked)
-            <div class="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
-                <p class="text-sm font-bold text-amber-800">
-                    Logbook {{ $monthLabel }} terkunci.
+        @elseif ($monthStatus === 'Perlu Revisi')
+            <div class="mb-5 rounded-xl border border-red-200 bg-red-50 p-4">
+                <p class="text-sm font-bold text-red-800">
+                    Ada entri logbook {{ $monthLabel }} yang ditolak Mentor.
                 </p>
 
-                <p class="mt-1 text-xs text-amber-700">
-                    Sebagian entri bulan ini sudah disetujui Mentor.
+                <p class="mt-1 text-xs text-red-700">
+                    Perbaiki entri bertanda Ditolak sesuai catatan Mentor, lalu tekan Kirim untuk Approval.
+                    Entri yang sudah disetujui tetap terkunci.
                 </p>
             </div>
         @endif
@@ -556,9 +558,9 @@
                         Seluruh entri bulan ini sudah disetujui.
                     </p>
 
-                @elseif ($monthLocked)
-                    <p class="mt-1 text-xs text-amber-700">
-                        Sebagian entri sudah disetujui Mentor.
+                @elseif ($monthStatus === 'Perlu Revisi')
+                    <p class="mt-1 text-xs text-red-700">
+                        Perbaiki entri yang ditolak, lalu kirim ulang.
                     </p>
 
                 @else

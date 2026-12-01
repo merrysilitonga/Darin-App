@@ -64,10 +64,14 @@ class LogbookController extends Controller
             ->orderBy('id')
             ->get();
 
-        // Satu entri yang masih menunggu berarti bulan masih terkunci.
-        $monthLocked = $logbooks->contains(function ($item) {
-            return in_array($item->status, ['Menunggu', 'Disetujui'], true);
-        });
+        /*
+         * Bulan hanya terkunci selama ada entri yang sedang diperiksa (Menunggu).
+         * Entri Disetujui terkunci per entri; entri Ditolak bisa direvisi
+         * lalu dikirim ulang, dan tanggal lain tetap bisa ditambahkan.
+         */
+        $monthLocked = $logbooks->contains(
+            fn ($item) => $item->status === 'Menunggu'
+        );
 
         $totalCatatan = $logbooks->count();
 
@@ -80,13 +84,14 @@ class LogbookController extends Controller
             ->count();
 
         $canSubmit = !$monthLocked
-            && $totalCatatan > 0 
-            && $logbooks->every(function ($item) {
-                return in_array($item->status, ['Draft', 'Ditolak'], true);
-            });
+            && $logbooks->contains(
+                fn ($item) => in_array($item->status, ['Draft', 'Ditolak'], true)
+            );
 
         if ($monthLocked && $menungguPersetujuan > 0) {
             $monthStatus = 'Menunggu Approval';
+        } elseif ($logbooks->contains(fn ($item) => $item->status === 'Ditolak')) {
+            $monthStatus = 'Perlu Revisi';
         } elseif (
             $totalCatatan > 0 &&
             $logbooks->every(
@@ -295,7 +300,7 @@ class LogbookController extends Controller
         if ($this->monthIsLocked($user->id, $awal)) {
             return back()->with(
                 'error',
-                'Bulan ini masih terkunci karena sedang dalam status Menunggu atau sudah Disetujui.'
+                'Logbook bulan ini masih diperiksa Mentor. Tunggu sampai pemeriksaan selesai.'
             );
         }
 
@@ -324,7 +329,7 @@ class LogbookController extends Controller
             ->route('logbook', ['bulan' => $bulan])
             ->with(
                 'success',
-                'Logbook bulan ini berhasil diajukan. Seluruh entri kini terkunci (read-only) untuk diperiksa.'
+                'Logbook bulan ini berhasil diajukan. Entri yang dikirim terkunci sampai diperiksa Mentor.'
             );
     }
 
@@ -444,11 +449,12 @@ class LogbookController extends Controller
             'Asia/Jakarta'
         );
 
-        // Jika ada status Menunggu atau Disetujui, bulan dikunci untuk edit/delete
+        // Bulan terkunci hanya selama ada entri yang sedang diperiksa (Menunggu).
+        // Entri Disetujui tetap terkunci per entri (lihat update/destroy).
         return Logbook::where('user_id', $userId)
             ->whereDate('date', '>=', $periode->copy()->startOfMonth()->toDateString())
             ->whereDate('date', '<=', $periode->copy()->endOfMonth()->toDateString())
-            ->whereIn('status', ['Menunggu', 'Disetujui'])
+            ->where('status', 'Menunggu')
             ->exists();
     }
 }
