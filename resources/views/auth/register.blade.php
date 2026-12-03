@@ -138,9 +138,7 @@
 
             {{-- HEADER --}}
             <header class="mb-8 text-center">
-                <div class="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#191712] text-2xl text-[#ffc107] shadow-lg">
-                    ⚡
-                </div>
+                <img src="{{ asset('images/logo-esdm.png') }}" alt="Logo Kementerian ESDM" class="mx-auto mb-3 h-20 w-auto">
 
                 <h1 class="text-3xl font-extrabold tracking-wider text-[#191712]">
                     DARIN<span class="text-[#ffc107]">.</span>
@@ -447,6 +445,8 @@
                         class="form-input"
                     >
                 </div>
+
+                @include('partials.captcha-geser', ['formulir' => 'register'])
 
                 {{-- TOMBOL DAFTAR --}}
                 <button

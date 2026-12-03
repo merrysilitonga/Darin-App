@@ -18,6 +18,7 @@ use App\Http\Controllers\AdminLogbookController;
 use App\Http\Controllers\ResetDataController;
 use App\Http\Controllers\UserImportController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CaptchaGeserController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminUserPasswordController;
 use App\Http\Controllers\AdminRegistrationController;
@@ -52,6 +53,17 @@ Route::get('/login', [AuthController::class, 'showLoginForm'])
 
 Route::post('/login', [AuthController::class, 'login'])
     ->middleware('guest');
+
+// Verifikasi geser kepingan (login & daftar).
+Route::get('/captcha-geser/{formulir}', [CaptchaGeserController::class, 'baru'])
+    ->whereIn('formulir', ['login', 'register'])
+    ->middleware(['guest', 'throttle:30,1'])
+    ->name('captcha-geser.baru');
+
+Route::post('/captcha-geser/{formulir}/periksa', [CaptchaGeserController::class, 'periksa'])
+    ->whereIn('formulir', ['login', 'register'])
+    ->middleware(['guest', 'throttle:30,1'])
+    ->name('captcha-geser.periksa');
 
 
 /*
