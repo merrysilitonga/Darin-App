@@ -19,9 +19,7 @@
         <div class="p-8">
             <!-- Logo & Brand -->
             <div class="flex flex-col items-center mb-6">
-                <div class="bg-[#191712] text-[#ffc107] font-bold p-3 rounded-2xl flex items-center justify-center text-xl mb-3 shadow-lg">
-                    ⚡
-                </div>
+                <img src="{{ asset('images/logo-esdm.png') }}" alt="Logo Kementerian ESDM" class="mb-3 h-20 w-auto">
                 <h1 class="text-3xl font-extrabold tracking-wider text-black">DARIN</h1>
                 <p class="text-[10px] font-bold uppercase tracking-widest text-gray-500 mt-1 text-center">DIGITAL ATTENDANCE & REPORTING FOR INTERNSHIP</p>
                 <p class="text-xs text-gray-500 mt-1">Silakan login untuk melanjutkan</p>
@@ -57,24 +55,21 @@
                     <div class="relative">
                         <input type="password" name="password" id="password" required placeholder="Masukkan password" 
                             class="w-full px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition pr-10">
-                        <button type="button" onclick="togglePassword()" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none">
-                            <span id="eye-icon">👁️‍‍🗨️</span>
+                        <button type="button" id="tombol-mata" onclick="togglePassword()" aria-label="Tampilkan password" title="Tampilkan password" class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 focus:outline-none">
+                            {{-- Mata tertutup: password tersembunyi --}}
+                            <svg id="mata-tertutup" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.1A9.8 9.8 0 0112 5c5 0 9 4.5 10 7a13 13 0 01-3.2 4.3M6.6 6.6C4.4 8 2.8 10 2 12c1 2.5 5 7 10 7a9.7 9.7 0 004.4-1"/>
+                            </svg>
+                            {{-- Mata terbuka: password terlihat --}}
+                            <svg id="mata-terbuka" xmlns="http://www.w3.org/2000/svg" class="hidden h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12z"/>
+                                <circle cx="12" cy="12" r="3"/>
+                            </svg>
                         </button>
                     </div>
                 </div>
 
-                <!-- Validasi Captcha Kanvas (Samar) -->
-                <div>
-                    <label class="block text-xs font-bold text-gray-700 mb-1.5">Validasi Keamanan</label>
-                    <div class="flex items-center gap-3">
-                        <canvas id="captcha-canvas" width="180" height="46" class="bg-gray-100 border border-gray-200 rounded-xl shadow-inner cursor-pointer" onclick="generateCaptcha()" title="Klik untuk mengganti"></canvas>
-                        <button type="button" onclick="generateCaptcha()" class="p-3 bg-gray-100 hover:bg-gray-200 border border-gray-200 rounded-xl text-gray-600 transition" title="Ganti Captcha">
-                            🔄
-                        </button>
-                    </div>
-                    <input type="text" id="captcha-input" required placeholder="Masukkan kode di atas" 
-                        class="w-full mt-2 px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition">
-                </div>
+                @include('partials.captcha-geser', ['formulir' => 'login'])
 
                 <!-- Tombol Login -->
                 <button type="submit" class="w-full py-3.5 bg-[#ffc107] hover:bg-[#e0ac06] text-black font-extrabold rounded-xl shadow-lg shadow-[#ffc107]/20 transition mt-2">
@@ -98,68 +93,19 @@
     <script>
         function togglePassword() {
             const passwordInput = document.getElementById('password');
-            if (passwordInput.type === 'password') {
-                passwordInput.type = 'text';
-            } else {
-                passwordInput.type = 'password';
-            }
+            const terlihat = passwordInput.type === 'password';
+            const tombol = document.getElementById('tombol-mata');
+
+            passwordInput.type = terlihat ? 'text' : 'password';
+
+            // Mata terbuka = password terlihat, mata tertutup = password tersembunyi.
+            document.getElementById('mata-terbuka').classList.toggle('hidden', !terlihat);
+            document.getElementById('mata-tertutup').classList.toggle('hidden', terlihat);
+
+            const label = terlihat ? 'Sembunyikan password' : 'Tampilkan password';
+            tombol.setAttribute('aria-label', label);
+            tombol.setAttribute('title', label);
         }
-
-        let generatedCaptchaText = '';
-
-        function generateCaptcha() {
-            const canvas = document.getElementById('captcha-canvas');
-            const ctx = canvas.getContext('2d');
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            ctx.fillStyle = "#f3f4f6";
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-            // Garis coretan samar
-            for (let i = 0; i < 10; i++) {
-                ctx.strokeStyle = `rgba(100, 100, 100, ${Math.random() * 0.25 + 0.1})`;
-                ctx.lineWidth = 1;
-                ctx.beginPath();
-                ctx.moveTo(Math.random() * canvas.width, Math.random() * canvas.height);
-                ctx.lineTo(Math.random() * canvas.width, Math.random() * canvas.height);
-                ctx.stroke();
-            }
-
-            const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-            let captcha = "";
-            for (let i = 0; i < 5; i++) {
-                captcha += chars.charAt(Math.floor(Math.random() * chars.length));
-            }
-            generatedCaptchaText = captcha;
-
-            ctx.font = "bold 24px monospace";
-            for (let i = 0; i < captcha.length; i++) {
-                ctx.save();
-                const x = 22 + (i * 28);
-                const y = 30 + (Math.random() * 8 - 4);
-                ctx.translate(x, y);
-                ctx.rotate((Math.random() - 0.5) * 0.4);
-
-                // Warna teks dibuat agak samar transparan
-                ctx.fillStyle = `rgba(60, 60, 60, ${Math.random() * 0.2 + 0.5})`;
-                ctx.fillText(captcha[i], 0, 0);
-                ctx.restore();
-            }
-        }
-
-        window.onload = function() {
-            generateCaptcha();
-        };
-
-        document.querySelector('form').addEventListener('submit', function(e) {
-            const userInput = document.getElementById('captcha-input').value.trim();
-            if (userInput.toUpperCase() !== generatedCaptchaText) {
-                e.preventDefault();
-                alert("Kode validasi captcha salah! Silakan coba lagi.");
-                generateCaptcha();
-                document.getElementById('captcha-input').value = '';
-            }
-        });
     </script>
 </body>
 </html>

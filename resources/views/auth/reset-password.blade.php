@@ -16,7 +16,7 @@
 
         <div class="p-8">
             <div class="flex flex-col items-center mb-6">
-                <div class="bg-[#191712] text-[#ffc107] font-bold p-3 rounded-2xl flex items-center justify-center text-xl mb-3 shadow-lg">⚡</div>
+                <img src="{{ asset('images/logo-esdm.png') }}" alt="Logo Kementerian ESDM" class="mb-3 h-20 w-auto">
                 <h1 class="text-3xl font-extrabold tracking-wider text-black">DARIN</h1>
                 <p class="text-xs text-gray-500 mt-1">Buat password baru untuk {{ $email }}</p>
             </div>

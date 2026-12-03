@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\CaptchaGeser;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -47,6 +48,15 @@ class AuthController extends Controller
                 ->withErrors([
                     'email' => "Terlalu banyak percobaan login. Coba lagi dalam {$detik} detik.",
                 ])
+                ->onlyInput('email');
+        }
+
+        // Verifikasi geser kepingan (sekali pakai).
+        if (!CaptchaGeser::cocok($request, 'login')) {
+            RateLimiter::hit($throttleKey, self::LOGIN_DECAY_SECONDS);
+
+            return back()
+                ->withErrors(['captcha_x' => 'Verifikasi keamanan gagal. Geser kepingan tepat ke tempatnya, lalu coba lagi.'])
                 ->onlyInput('email');
         }
 
@@ -167,6 +177,12 @@ class AuthController extends Controller
      */
     public function processRegister(Request $request)
     {
+        if (!CaptchaGeser::cocok($request, 'register')) {
+            return back()
+                ->withErrors(['captcha_x' => 'Verifikasi keamanan gagal. Geser kepingan tepat ke tempatnya, lalu coba lagi.'])
+                ->withInput($request->except(['password', 'password_confirmation', 'photo']));
+        }
+
         $validated = $request->validate([
             'role' => [
                 'required',

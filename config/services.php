@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    // Verifikasi "geser kepingan" di halaman login & daftar.
+    'captcha_geser' => [
+        'enabled' => env('CAPTCHA_GESER_ENABLED', true),
+    ],
+
 ];
