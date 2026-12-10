@@ -20,8 +20,8 @@ class PersetujuanPendaftarTest extends TestCase
             'role' => 'magang',
             'name' => 'Calon Peserta',
             'email' => 'calon@kampus.ac.id',
-            'password' => 'rahasia123',
-            'password_confirmation' => 'rahasia123',
+            'password' => 'Rahasia#123',
+            'password_confirmation' => 'Rahasia#123',
             'university' => 'Universitas Uji',
             'domicile' => 'Bekasi',
         ])->assertRedirect(route('login'))
@@ -53,7 +53,7 @@ class PersetujuanPendaftarTest extends TestCase
         $this->daftar();
 
         $this->from(route('login'))
-            ->post(route('login'), ['email' => 'calon@kampus.ac.id', 'password' => 'rahasia123'])
+            ->post(route('login'), ['email' => 'calon@kampus.ac.id', 'password' => 'Rahasia#123'])
             ->assertRedirect(route('login'))
             ->assertSessionHasErrors('email');
 
@@ -102,7 +102,7 @@ class PersetujuanPendaftarTest extends TestCase
 
         auth()->logout();
 
-        $this->post(route('login'), ['email' => 'calon@kampus.ac.id', 'password' => 'rahasia123'])
+        $this->post(route('login'), ['email' => 'calon@kampus.ac.id', 'password' => 'Rahasia#123'])
             ->assertRedirect(route('dashboard.magang'));
     }
 
@@ -163,8 +163,8 @@ class PersetujuanPendaftarTest extends TestCase
                 'role' => 'magang',
                 'name' => 'Tanpa Domisili',
                 'email' => 'tanpa@kampus.ac.id',
-                'password' => 'rahasia123',
-                'password_confirmation' => 'rahasia123',
+                'password' => 'Rahasia#123',
+                'password_confirmation' => 'Rahasia#123',
             ])
             ->assertSessionHasErrors('domicile');
 

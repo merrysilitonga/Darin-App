@@ -251,6 +251,23 @@
                                     @error('email')
                                         <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
                                     @enderror
+
+                                    {{-- Muncul hanya jika email diubah --}}
+                                    <div id="kolomKonfirmasiEmail" class="mt-3 {{ $errors->has('konfirmasi_password') ? '' : 'hidden' }}">
+                                        <label for="konfirmasi_password" class="block text-xs font-bold text-gray-500 mb-2">
+                                            Password saat ini (wajib untuk mengganti email)
+                                        </label>
+                                        <input
+                                            id="konfirmasi_password"
+                                            type="password"
+                                            name="konfirmasi_password"
+                                            autocomplete="current-password"
+                                            class="w-full px-4 py-3 rounded-xl border border-gray-200 bg-white text-gray-700 focus:outline-none focus:ring-2 focus:ring-amber-300"
+                                        >
+                                        @error('konfirmasi_password')
+                                            <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                                        @enderror
+                                    </div>
                                 </div>
 
                                 {{-- NOMOR TELEPON --}}
@@ -476,7 +493,7 @@
                             </div>
 
                             <p class="text-xs text-gray-400 mt-4">
-                                Perubahan password tidak dilakukan melalui formulir ini.
+                                Lupa atau ingin mengganti password? Gunakan menu Lupa Password di halaman login.
                             </p>
                         </section>
 
@@ -505,12 +522,29 @@
 
             </form>
 
+
         </div>
     </main>
 
     {{-- PREVIEW FOTO SEBELUM DISIMPAN --}}
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+            // Kolom password saat ini muncul hanya jika email diubah.
+            const emailInput = document.getElementById('email');
+            const kolomKonfirmasi = document.getElementById('kolomKonfirmasiEmail');
+            const emailAwal = @json(strtolower($user->email));
+
+            if (emailInput && kolomKonfirmasi) {
+                const cekEmail = function () {
+                    const berubah = emailInput.value.trim().toLowerCase() !== emailAwal;
+                    kolomKonfirmasi.classList.toggle('hidden', !berubah);
+                    document.getElementById('konfirmasi_password').required = berubah;
+                };
+
+                emailInput.addEventListener('input', cekEmail);
+                cekEmail();
+            }
+
             const photoInput = document.getElementById('photo');
             const photoPreview = document.getElementById('photoPreview');
             const photoFallback = document.getElementById('photoFallback');

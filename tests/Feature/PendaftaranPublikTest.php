@@ -19,8 +19,8 @@ class PendaftaranPublikTest extends TestCase
             'role' => $role,
             'name' => 'Penyusup',
             'email' => 'penyusup@luar.test',
-            'password' => 'rahasia123',
-            'password_confirmation' => 'rahasia123',
+            'password' => 'Rahasia#123',
+            'password_confirmation' => 'Rahasia#123',
         ];
     }
 
@@ -56,13 +56,13 @@ class PendaftaranPublikTest extends TestCase
         $this->artisan('darin:buat-admin')
             ->expectsQuestion('Nama lengkap', 'Admin ESDM')
             ->expectsQuestion('Email', 'Admin@ESDM.go.id')
-            ->expectsQuestion('Password (minimal 8 karakter)', 'rahasia123')
-            ->expectsQuestion('Ulangi password', 'rahasia123')
+            ->expectsQuestion('Password (minimal 8 karakter)', 'Rahasia#123')
+            ->expectsQuestion('Ulangi password', 'Rahasia#123')
             ->assertExitCode(0);
 
         $admin = User::where('email', 'admin@esdm.go.id')->firstOrFail();
         $this->assertSame('admin', $admin->role);
-        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('rahasia123', $admin->password));
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('Rahasia#123', $admin->password));
     }
 
     public function test_perintah_buat_admin_menolak_email_ganda(): void
@@ -72,8 +72,8 @@ class PendaftaranPublikTest extends TestCase
         $this->artisan('darin:buat-admin')
             ->expectsQuestion('Nama lengkap', 'Admin Kedua')
             ->expectsQuestion('Email', 'admin@esdm.go.id')
-            ->expectsQuestion('Password (minimal 8 karakter)', 'rahasia123')
-            ->expectsQuestion('Ulangi password', 'rahasia123')
+            ->expectsQuestion('Password (minimal 8 karakter)', 'Rahasia#123')
+            ->expectsQuestion('Ulangi password', 'Rahasia#123')
             ->expectsOutput('Email tersebut sudah terdaftar.')
             ->assertExitCode(1);
     }

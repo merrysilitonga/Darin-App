@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\AturanPassword;
 use App\Support\CaptchaGeser;
 use App\Models\User;
+use App\Support\CaptchaHitung;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -23,9 +25,11 @@ class AuthController extends Controller
     /**
      * Menampilkan halaman login.
      */
-    public function showLoginForm()
+       public function showLoginForm(Request $request)
     {
-        return view('auth.login');
+        $soalCaptcha = CaptchaHitung::aktif() ? CaptchaHitung::buat($request, 'login') : null;
+
+        return view('auth.login', ['soalCaptcha' => $soalCaptcha]);
     }
 
     /**
@@ -51,12 +55,12 @@ class AuthController extends Controller
                 ->onlyInput('email');
         }
 
-        // Verifikasi geser kepingan (sekali pakai).
-        if (!CaptchaGeser::cocok($request, 'login')) {
+        // Verifikasi soal hitungan (sekali pakai).
+        if (!CaptchaHitung::cocok($request, 'login')) {
             RateLimiter::hit($throttleKey, self::LOGIN_DECAY_SECONDS);
 
             return back()
-                ->withErrors(['captcha_x' => 'Verifikasi keamanan gagal. Geser kepingan tepat ke tempatnya, lalu coba lagi.'])
+                ->withErrors(['captcha_jawaban' => 'Jawaban verifikasi salah atau sudah kedaluwarsa. Coba lagi.'])
                 ->onlyInput('email');
         }
 
@@ -200,12 +204,7 @@ class AuthController extends Controller
                 'max:255',
                 'unique:users,email',
             ],
-            'password' => [
-                'required',
-                'string',
-                'min:8',
-                'confirmed',
-            ],
+            'password' => AturanPassword::kuat(),
             'nim' => [
                 'nullable',
                 'string',
@@ -256,6 +255,7 @@ class AuthController extends Controller
             'email.unique' => 'Email tersebut sudah terdaftar.',
             'domicile.required' => 'Domisili (kota asal) wajib diisi.',
             'domicile.max' => 'Domisili maksimal 100 karakter.',
+            'password.regex' => 'Password wajib berisi huruf besar, huruf kecil, angka, dan simbol.',
             'password.min' => 'Password minimal 8 karakter.',
             'password.confirmed' => 'Konfirmasi password tidak cocok.',
             'photo.image' => 'Foto profil harus berupa gambar yang valid.',

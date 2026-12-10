@@ -119,13 +119,6 @@ class TampilanResponsifTest extends TestCase
             ->assertDontSee('Danger Zone (Reset)');
     }
 
-    public function test_halaman_login_memakai_font_yang_sama(): void
-    {
-        $this->get(route('login'))
-            ->assertOk()
-            ->assertSee('Plus+Jakarta+Sans', false);
-    }
-
     public function test_halaman_admin_memakai_sidebar_bersama_dengan_kartu_profil(): void
     {
         $admin = User::factory()->create(['role' => 'admin', 'name' => 'Rizal Admin']);

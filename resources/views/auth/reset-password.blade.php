@@ -34,14 +34,13 @@
 
                 <div>
                     <label class="block text-xs font-bold text-gray-700 mb-1.5">Password Baru</label>
-                    <input type="password" name="password" required minlength="8" placeholder="Minimal 8 karakter"
-                        class="w-full px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition">
+                    @include('partials.input-password', ['id' => 'password', 'name' => 'password', 'placeholder' => 'Contoh: Magang#2026', 'kelas' => 'w-full px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition'])
+                    <p class="mt-1.5 text-[11px] leading-5 text-gray-400">{{ \App\Support\AturanPassword::PETUNJUK }}</p>
                 </div>
 
                 <div>
                     <label class="block text-xs font-bold text-gray-700 mb-1.5">Konfirmasi Password Baru</label>
-                    <input type="password" name="password_confirmation" required minlength="8" placeholder="Ulangi password baru"
-                        class="w-full px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition">
+                    @include('partials.input-password', ['id' => 'password_confirmation', 'name' => 'password_confirmation', 'placeholder' => 'Ulangi password baru', 'kelas' => 'w-full px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition'])
                 </div>
 
                 <button type="submit" class="w-full py-3.5 bg-[#ffc107] hover:bg-[#e0ac06] text-black font-extrabold rounded-xl shadow-lg shadow-[#ffc107]/20 transition mt-2">

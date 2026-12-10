@@ -12,7 +12,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Hari libur nasional diambil otomatis dari internet (sekali sehari).
+        $middleware->web(append: [
+            \App\Http\Middleware\SinkronLiburOtomatis::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

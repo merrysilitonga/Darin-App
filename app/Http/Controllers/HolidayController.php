@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Holiday;
+use App\Services\SinkronHariLibur;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use DateTime;
@@ -97,7 +98,10 @@ class HolidayController extends Controller
             'activeHolidays',
             'inactiveHolidays',
             'calendar'
-        ));
+        ) + [
+            'sinkronTerakhir' => \Illuminate\Support\Facades\Cache::get(SinkronHariLibur::KUNCI_STATUS),
+            'sinkronAktif' => SinkronHariLibur::aktif(),
+        ]);
     }
 
     /**
@@ -309,6 +313,16 @@ class HolidayController extends Controller
         $tahun = $holiday->date->format('Y');
         $bulan = (int) $holiday->date->format('n');
 
+        // Libur otomatis tidak dihapus (agar tidak diambil ulang saat sinkron),
+        // cukup dinonaktifkan.
+        if (str_starts_with((string) $holiday->description, SinkronHariLibur::KETERANGAN)) {
+            $holiday->update(['is_active' => false]);
+
+            return redirect()
+                ->route('admin.holidays', ['tahun' => $tahun, 'bulan' => $bulan])
+                ->with('success', 'Hari libur otomatis dinonaktifkan (tidak dihapus agar tidak diambil ulang dari internet).');
+        }
+
         $holiday->delete();
 
         return redirect()
@@ -317,6 +331,28 @@ class HolidayController extends Controller
                 'bulan' => $bulan,
             ])
             ->with('success', 'Hari libur berhasil dihapus.');
+    }
+
+    /**
+     * Ambil hari libur nasional & cuti bersama dari internet sekarang juga.
+     */
+    public function sinkron(SinkronHariLibur $sinkron)
+    {
+        $hasil = $sinkron->jalankan();
+
+        if (!$hasil['berhasil']) {
+            return back()->with(
+                'error',
+                'Gagal mengambil hari libur dari internet. Data yang sudah ada tetap dipakai. Coba lagi nanti atau tambahkan manual.'
+            );
+        }
+
+        return back()->with(
+            'success',
+            $hasil['ditambah'] > 0
+                ? "{$hasil['ditambah']} hari libur baru ditambahkan dari internet."
+                : 'Kalender sudah lengkap. Tidak ada hari libur baru dari internet.'
+        );
     }
 
     /**

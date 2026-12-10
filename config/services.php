@@ -40,4 +40,10 @@ return [
         'enabled' => env('CAPTCHA_GESER_ENABLED', true),
     ],
 
+    // Hari libur nasional & cuti bersama otomatis (Kalender Hari Libur).
+    'hari_libur' => [
+        'url' => env('HARI_LIBUR_API_URL', 'https://api-hari-libur.pages.dev/api'),
+        'otomatis' => env('HARI_LIBUR_OTOMATIS', true),
+    ],
+
 ];

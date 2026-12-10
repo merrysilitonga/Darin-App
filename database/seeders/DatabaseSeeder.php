@@ -26,6 +26,18 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
+        /*
+         * Akun uji (password123) HANYA dibuat di laptop pengembang.
+         * Di server (APP_ENV=production) tidak dibuat, karena siapa pun
+         * yang tahu password ini bisa login sebagai Admin.
+         * Admin asli dibuat dengan: php artisan darin:buat-admin
+         */
+        if (!app()->environment(['local', 'testing'])) {
+            $this->command?->warn('Akun uji dilewati (bukan lingkungan local). Buat admin dengan: php artisan darin:buat-admin');
+
+            return;
+        }
+
         // Akun Admin khusus pengembangan/pengujian.
         User::updateOrCreate(
             ['email' => 'admin@darin.test'],
