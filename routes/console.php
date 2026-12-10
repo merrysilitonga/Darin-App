@@ -61,3 +61,25 @@ Artisan::command('darin:buat-admin {--role=admin : admin atau hr}', function () 
 
     return 0;
 })->purpose('Membuat akun Admin/HR DARIN');
+
+/*
+|--------------------------------------------------------------------------
+| SINKRON HARI LIBUR NASIONAL
+|--------------------------------------------------------------------------
+|   php artisan darin:sinkron-libur
+*/
+Artisan::command('darin:sinkron-libur', function () {
+    $hasil = app(\App\Services\SinkronHariLibur::class)->jalankan();
+
+    if (!$hasil['berhasil']) {
+        $this->error('Gagal mengambil hari libur: ' . $hasil['pesan']);
+
+        return 1;
+    }
+
+    $this->info("Selesai. {$hasil['ditambah']} tanggal libur baru ditambahkan.");
+
+    return 0;
+})->purpose('Ambil hari libur nasional & cuti bersama dari internet');
+
+\Illuminate\Support\Facades\Schedule::command('darin:sinkron-libur')->weekly();

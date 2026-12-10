@@ -19,8 +19,8 @@ class KeamananAkunTest extends TestCase
             'role' => 'magang',
             'name' => 'Peserta Baru',
             'email' => 'peserta@kampus.ac.id',
-            'password' => 'rahasia123',
-            'password_confirmation' => 'rahasia123',
+            'password' => 'Rahasia#123',
+            'password_confirmation' => 'Rahasia#123',
             'domicile' => 'Jakarta',
         ], $override);
     }
@@ -48,7 +48,7 @@ class KeamananAkunTest extends TestCase
         $user = User::factory()->create([
             'role' => 'magang',
             'email' => 'magang@darin.test',
-            'password' => bcrypt('rahasia123'),
+            'password' => bcrypt('Rahasia#123'),
         ]);
 
         for ($i = 0; $i < 5; $i++) {
@@ -60,7 +60,7 @@ class KeamananAkunTest extends TestCase
 
         // Password benar pun ditolak selama masih dikunci.
         $this->from(route('login'))
-            ->post(route('login'), ['email' => $user->email, 'password' => 'rahasia123'])
+            ->post(route('login'), ['email' => $user->email, 'password' => 'Rahasia#123'])
             ->assertSessionHasErrors('email');
 
         $this->assertGuest();
@@ -75,7 +75,7 @@ class KeamananAkunTest extends TestCase
         $user = User::factory()->create([
             'role' => 'magang',
             'email' => 'magang@darin.test',
-            'password' => bcrypt('rahasia123'),
+            'password' => bcrypt('Rahasia#123'),
         ]);
 
         for ($i = 0; $i < 4; $i++) {
@@ -85,7 +85,7 @@ class KeamananAkunTest extends TestCase
             ]);
         }
 
-        $this->post(route('login'), ['email' => $user->email, 'password' => 'rahasia123'])
+        $this->post(route('login'), ['email' => $user->email, 'password' => 'Rahasia#123'])
             ->assertRedirect(route('dashboard.magang'));
 
         $this->assertAuthenticatedAs($user);

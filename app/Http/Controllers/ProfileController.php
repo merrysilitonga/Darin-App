@@ -45,6 +45,15 @@ class ProfileController extends Controller
                 Rule::unique('users', 'email')->ignore($user->id),
             ],
 
+            // Mengganti email wajib konfirmasi password saat ini.
+            'konfirmasi_password' => [
+                Rule::requiredIf(
+                    fn () => strtolower(trim((string) $request->input('email'))) !== strtolower((string) $user->email)
+                ),
+                'nullable',
+                'current_password',
+            ],
+
             'nim' => [
                 'nullable',
                 'string',
@@ -89,12 +98,15 @@ class ProfileController extends Controller
             'photo.mimes' =>
                 'Foto harus berformat JPG, JPEG, PNG, atau WEBP.',
             'photo.max' => 'Ukuran foto maksimal 2 MB.',
+
+            'konfirmasi_password.required' => 'Masukkan password saat ini untuk mengganti email.',
+            'konfirmasi_password.current_password' => 'Password saat ini tidak sesuai.',
         ]);
 
         // Pisahkan data profil dari file foto.
         // Hanya field profil yang tervalidasi yang boleh diisi.
         $profileData = collect($validated)
-            ->except('photo')
+            ->except(['photo', 'konfirmasi_password'])
             ->all();
 
         $fotoLama = $user->photo;

@@ -29,6 +29,34 @@
         </div>
     </div>
 
+    {{-- SINKRON OTOMATIS DARI INTERNET --}}
+    <div class="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="text-sm text-emerald-900">
+            <p class="font-bold">
+                Libur nasional &amp; cuti bersama {{ $sinkronAktif ? 'diambil otomatis dari internet' : '(sinkron otomatis dimatikan)' }}
+            </p>
+            <p class="mt-1 text-xs leading-5 text-emerald-800">
+                Sabtu &amp; Minggu otomatis libur. Tanggal merah Senin&ndash;Jumat diperbarui sekali sehari.
+                Libur khusus ESDM tetap ditambahkan manual.
+                @if ($sinkronTerakhir)
+                    <br>Terakhir: {{ \Carbon\Carbon::parse($sinkronTerakhir['waktu'])->locale('id')->translatedFormat('d M Y, H:i') }} WIB
+                    &middot; {{ $sinkronTerakhir['berhasil'] ? 'berhasil' : 'gagal (memakai data yang sudah tersimpan)' }}
+                @else
+                    <br>Belum pernah diambil.
+                @endif
+            </p>
+        </div>
+
+        @if ($sinkronAktif)
+            <form action="{{ route('admin.holidays.sinkron') }}" method="POST">
+                @csrf
+                <button type="submit" class="w-full whitespace-nowrap rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-700 sm:w-auto">
+                    Perbarui Sekarang
+                </button>
+            </form>
+        @endif
+    </div>
+
     {{-- NOTIFIKASI --}}
     @if (session('success'))
         <div class="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700">

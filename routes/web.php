@@ -156,13 +156,8 @@ Route::post('/reset-password', function (Request $request) {
     $request->validate([
         'token' => ['required'],
         'email' => ['required', 'email'],
-        'password' => [
-            'required',
-            'string',
-            'min:8',
-            'confirmed',
-        ],
-    ]);
+        'password' => \App\Support\AturanPassword::kuat(),
+    ], \App\Support\AturanPassword::pesan());
 
     $status = Password::reset(
         $request->only(
@@ -791,6 +786,11 @@ Route::middleware([
         '/holidays/import',
         [HolidayController::class, 'import']
     )->name('admin.holidays.import');
+
+    Route::post(
+        '/holidays/sinkron',
+        [HolidayController::class, 'sinkron']
+    )->middleware('throttle:6,1')->name('admin.holidays.sinkron');
 
     Route::get(
         '/holidays/template',

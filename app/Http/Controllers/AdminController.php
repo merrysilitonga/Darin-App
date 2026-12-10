@@ -387,7 +387,7 @@ class AdminController extends Controller
                 ->route('admin.divisions')
                 ->with(
                     'error',
-                    'Divisi tidak dapat dihapus karena masih memiliki pengguna. Pindahkan anggotanyaterlebih dahulu.'
+                    'Divisi tidak dapat dihapus karena masih memiliki pengguna. Pindahkan anggotanya terlebih dahulu.'
                 );
         }
 

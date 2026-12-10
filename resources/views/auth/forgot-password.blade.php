@@ -1,56 +1,38 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lupa Password - DARIN</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <style>body { font-family: 'Plus Jakarta Sans', sans-serif; }</style>
-</head>
-<body class="bg-[#191712] text-white flex items-center justify-center min-h-screen p-4 overflow-y-auto">
+@extends('layouts.darin-auth')
 
-    <div class="w-full max-w-md bg-white text-gray-800 rounded-3xl shadow-2xl overflow-hidden relative border border-white/5 my-8">
+@section('title', 'Lupa Kata Sandi')
 
-        <div class="h-3 w-full" style="background: repeating-linear-gradient(45deg, #ffc107, #ffc107 15px, #191712 15px, #191712 30px);"></div>
+@section('judul')
+    Lupa Kata <span class="bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#B45309] bg-clip-text text-transparent">Sandi</span>
+@endsection
 
-        <div class="p-8">
-            <div class="flex flex-col items-center mb-6">
-                <img src="{{ asset('images/logo-esdm.png') }}" alt="Logo Kementerian ESDM" class="mb-3 h-20 w-auto">
-                <h1 class="text-3xl font-extrabold tracking-wider text-black">DARIN</h1>
-                <p class="text-xs text-gray-500 mt-1">Masukkan email akun Anda untuk mengatur ulang password</p>
-            </div>
+@section('isi')
+    <p class="mb-5 text-white/70 text-[14px] leading-6">
+        Masukkan email akun Anda. Kami akan mengirim tautan untuk mengatur ulang kata sandi.
+    </p>
 
-            @if(session('status'))
-                <div class="mb-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs rounded-xl text-center font-medium">
-                    {{ session('status') }}
-                </div>
-            @endif
+    <form action="{{ route('password.email') }}" method="POST" class="space-y-5" data-darin-form>
+        @csrf
 
-            @if($errors->any())
-                <div class="mb-4 p-3 bg-red-100 border border-red-200 text-red-600 text-xs rounded-xl text-center font-medium">
-                    {{ $errors->first() }}
-                </div>
-            @endif
+        <x-darin.field
+            name="email" type="email" label="Email" icon="mail"
+            :value="old('email')" required autofocus autocomplete="email"
+            placeholder="nama@esdm.go.id"
+        />
 
-            <form action="{{ route('password.email') }}" method="POST" class="space-y-4">
-                @csrf
-                <div>
-                    <label class="block text-xs font-bold text-gray-700 mb-1.5">Email</label>
-                    <input type="email" name="email" value="{{ old('email') }}" required placeholder="Masukkan email akun Anda"
-                        class="w-full px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition">
-                </div>
+        <button
+            type="submit"
+            class="group relative w-full flex items-center justify-center gap-3 bg-gradient-to-br from-[#F59E0B] to-[#D97706] text-[#0B0F17] pl-7 pr-6 py-4 rounded-full text-[15px] font-bold transition-all duration-300 cursor-pointer shadow-[0_10px_30px_-10px_rgba(245,158,11,0.5)] hover:shadow-[0_15px_40px_-10px_rgba(245,158,11,0.6)] hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-70 disabled:cursor-wait disabled:hover:translate-y-0"
+        >
+            <span data-teks>Kirim Tautan Reset</span>
+            <span class="w-8 h-8 bg-black/15 rounded-full flex items-center justify-center transition-transform duration-300 group-hover:rotate-12">
+                <x-darin.icon name="send" />
+            </span>
+        </button>
+    </form>
 
-                <button type="submit" class="w-full py-3.5 bg-[#ffc107] hover:bg-[#e0ac06] text-black font-extrabold rounded-xl shadow-lg shadow-[#ffc107]/20 transition mt-2">
-                    Kirim Tautan Reset
-                </button>
-            </form>
-
-            <div class="text-center mt-6">
-                <a href="{{ route('login') }}" class="text-xs text-gray-500 hover:text-gray-800 transition">← Kembali ke halaman login</a>
-            </div>
-        </div>
-    </div>
-
-</body>
-</html>
+    <a href="{{ route('login') }}" class="mt-5 flex items-center justify-center gap-2 text-white/60 text-[13px] hover:text-white transition-colors">
+        <x-darin.icon name="arrow-left" :size="14" />
+        Kembali ke halaman login
+    </a>
+@endsection
