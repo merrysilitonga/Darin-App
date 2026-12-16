@@ -4,42 +4,145 @@ namespace App\Http\Controllers;
 
 use App\Models\Logbook;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class MentorLogbookController extends Controller
 {
     /**
-     * Menampilkan logbook mahasiswa yang ditugaskan kepada mentor.
+     * Menampilkan logbook mahasiswa yang ditugaskan kepada mentor
+     * dengan filter query dan pagination (10 baris/halaman).
      */
     public function index(Request $request)
     {
         $mentor = $request->user();
 
         // Ambil hanya mahasiswa yang ditugaskan kepada mentor ini.
-        $studentIds = User::where('role', 'magang')
+        $students = User::where('role', 'magang')
             ->where('mentor_id', $mentor->id)
-            ->pluck('id');
+            ->orderBy('name')
+            ->get(['id', 'name', 'nim']);
 
+        $studentIds = $students->pluck('id');
         $assignmentMissing = $studentIds->isEmpty();
 
+        // Baca & validasi query filter dari URL (?mahasiswa=...&bulan=...&status=...&q=...).
+        $mahasiswaInput = $request->query('mahasiswa');
+        $mahasiswaFilter = is_numeric($mahasiswaInput) && $studentIds->contains((int) $mahasiswaInput)
+            ? (int) $mahasiswaInput
+            : null;
+
+        $bulanInput = $request->query('bulan');
+        $bulanFilter = is_string($bulanInput) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $bulanInput)
+            ? $bulanInput
+            : '';
+
+        $statusInput = $request->query('status');
+        $statusFilter = is_string($statusInput) && in_array($statusInput, ['Menunggu', 'Disetujui', 'Ditolak'], true)
+            ? $statusInput
+            : '';
+
+        $cariInput = $request->query('q');
+        $cari = is_string($cariInput) ? mb_substr(trim($cariInput), 0, 100) : '';
+
+        $ringkasan = [
+            'total' => 0,
+            'menunggu' => 0,
+            'disetujui' => 0,
+            'ditolak' => 0,
+        ];
+        $totalMenungguSemua = 0;
+
         if ($assignmentMissing) {
-            $logbooks = collect();
+            $logbooks = new LengthAwarePaginator(
+                [],
+                0,
+                10,
+                LengthAwarePaginator::resolveCurrentPage(),
+                [
+                    'path' => $request->url(),
+                    'query' => $request->except('page'),
+                ]
+            );
         } else {
-            $logbooks = Logbook::with('user')
+            // Query dasar: hanya logbook yang sudah dikirim/diproses (Draft tidak tampil ke Mentor).
+            $baseQuery = Logbook::query()
                 ->whereIn('user_id', $studentIds)
-                ->orderByRaw(
-                    "CASE WHEN status = 'Menunggu' THEN 0 ELSE 1 END"
-                )
+                ->whereIn('status', ['Menunggu', 'Disetujui', 'Ditolak']);
+
+            $totalMenungguSemua = (clone $baseQuery)
+                ->where('status', 'Menunggu')
+                ->count();
+
+            // Terapkan filter mahasiswa, bulan, dan kata kunci pencarian.
+            $scopedQuery = clone $baseQuery;
+
+            if ($mahasiswaFilter !== null) {
+                $scopedQuery->where('user_id', $mahasiswaFilter);
+            }
+
+            if ($bulanFilter !== '') {
+                $awal = Carbon::createFromFormat('!Y-m', $bulanFilter, 'Asia/Jakarta')->startOfMonth();
+                $akhir = $awal->copy()->endOfMonth();
+
+                $scopedQuery->whereDate('date', '>=', $awal->toDateString())
+                    ->whereDate('date', '<=', $akhir->toDateString());
+            }
+
+            if ($cari !== '') {
+                $pola = '%' . $cari . '%';
+
+                $scopedQuery->where(function ($sub) use ($pola) {
+                    $sub->where('topic', 'like', $pola)
+                        ->orWhere('description', 'like', $pola)
+                        ->orWhereHas('user', function ($userQuery) use ($pola) {
+                            $userQuery->where('name', 'like', $pola)
+                                ->orWhere('nim', 'like', $pola);
+                        });
+                });
+            }
+
+            // Hitung ringkasan sesuai cakupan filter (sebelum filter status agar kartu statistik tetap terbaca).
+            $ringkasan = [
+                'total' => (clone $scopedQuery)->count(),
+                'menunggu' => (clone $scopedQuery)->where('status', 'Menunggu')->count(),
+                'disetujui' => (clone $scopedQuery)->where('status', 'Disetujui')->count(),
+                'ditolak' => (clone $scopedQuery)->where('status', 'Ditolak')->count(),
+            ];
+
+            // Terapkan filter status lalu paging 10 data/halaman.
+            $listQuery = clone $scopedQuery;
+
+            if ($statusFilter !== '') {
+                $listQuery->where('status', $statusFilter);
+            }
+
+            $logbooks = $listQuery
+                ->with('user')
+                ->orderByRaw("CASE WHEN status = 'Menunggu' THEN 0 ELSE 1 END")
                 ->orderByDesc('date')
                 ->orderByDesc('id')
-                ->get();
+                ->paginate(10)
+                ->withQueryString();
         }
 
         return view(
             'mentor.logbook',
-            compact('mentor', 'logbooks', 'assignmentMissing')
+            compact(
+                'mentor',
+                'students',
+                'logbooks',
+                'assignmentMissing',
+                'ringkasan',
+                'totalMenungguSemua',
+                'mahasiswaFilter',
+                'bulanFilter',
+                'statusFilter',
+                'cari'
+            )
         );
     }
 

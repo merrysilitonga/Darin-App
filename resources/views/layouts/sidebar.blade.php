@@ -41,10 +41,10 @@
     </button>
 
     <span class="flex items-center gap-2 font-extrabold tracking-wider">
-        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-white p-0.5"><img src="{{ asset('images/logo-esdm-ikon.png') }}" alt="Logo Kementerian ESDM" class="h-full w-full object-contain"></span>
+        <span class="flex h-8 w-8 items-center justify-center rounded-lg p-0.5"><img src="{{ asset('images/logo-esdm-ikon.png') }}" alt="Logo Kementerian ESDM" class="h-full w-full object-contain"></span>
         DARIN
     </span>
-
+    
     <span class="w-10"></span>
 </div>
 
@@ -61,7 +61,7 @@
             href="{{ $isMentor ? route('mentor.dashboard') : ($isAdmin ? route('admin.dashboard') : route('dashboard.magang')) }}"
             class="mb-8 flex items-center gap-3"
         >
-            <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-white p-1">
+            <span class="flex h-10 w-10 items-center justify-center rounded-xl p-1">
                 <img src="{{ asset('images/logo-esdm-ikon.png') }}" alt="Logo Kementerian ESDM" class="h-full w-full object-contain">
             </span>
 

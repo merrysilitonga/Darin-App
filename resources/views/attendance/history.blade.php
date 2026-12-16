@@ -112,10 +112,21 @@
             </div>
         </section>
 
-        {{-- FILTER BULAN (langsung dimuat saat bulan dipilih) --}}
+        {{-- FILTER BULAN & STATUS (query URL ?bulan=...&status=...) --}}
         @php
             $bulanDipilih = isset($periode) ? $periode->format('Y-m') : now('Asia/Jakarta')->format('Y-m');
             $bulanSekarang = now('Asia/Jakarta')->format('Y-m');
+            $statusFilter = $statusFilter ?? '';
+            $opsiStatus = [
+                '' => 'Semua Status',
+                'hadir' => 'Hadir (Tepat Waktu)',
+                'terlambat' => 'Terlambat',
+                'dinas_luar' => 'Dinas Luar',
+                'izin' => 'Izin',
+                'sakit' => 'Sakit',
+                'alfa' => 'Alfa',
+                'libur' => 'Hari Libur',
+            ];
         @endphp
 
         <section class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 mb-6">
@@ -125,7 +136,7 @@
                 method="GET"
                 class="flex flex-col md:flex-row md:items-end gap-4"
             >
-                <div class="flex-1">
+                <div class="w-full md:w-64">
                     <label for="bulan" class="block text-xs font-bold text-gray-600 mb-2">
                         Tampilkan Bulan
                     </label>
@@ -138,45 +149,84 @@
                         @if (!empty($bulanPertama)) min="{{ $bulanPertama->format('Y-m') }}" @endif
                         @if (!empty($bulanTerakhir)) max="{{ $bulanTerakhir->format('Y-m') }}" @endif
                         required
-                        class="w-full md:max-w-xs px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-[#ffc107] bg-gray-50"
+                        class="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-[#ffc107] bg-gray-50"
                     >
+                </div>
 
-                    @if (!empty($bulanPertama) && !empty($bulanTerakhir))
-                        <p class="mt-2 text-xs text-gray-400">
-                            Periode magang: {{ $bulanPertama->translatedFormat('F Y') }} – {{ $bulanTerakhir->translatedFormat('F Y') }}.
-                            Tabel, ringkasan, dan unduhan mengikuti bulan yang dipilih.
-                        </p>
-                    @endif
+                <div class="w-full md:w-64">
+                    <label for="status" class="block text-xs font-bold text-gray-600 mb-2">
+                        Filter Status Harian
+                    </label>
 
+                    <select
+                        name="status"
+                        id="status"
+                        class="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-[#ffc107] bg-gray-50"
+                    >
+                        @foreach ($opsiStatus as $nilai => $label)
+                            <option value="{{ $nilai }}" @selected($statusFilter === $nilai)>
+                                {{ $label }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 md:ml-auto">
                     {{-- Cadangan jika JavaScript mati --}}
                     <noscript>
-                        <button type="submit" class="mt-3 px-5 py-2.5 rounded-xl bg-[#ffc107] text-black text-sm font-bold">
+                        <button type="submit" class="px-5 py-3 rounded-xl bg-[#ffc107] text-black text-sm font-bold">
                             Tampilkan
                         </button>
                     </noscript>
-                </div>
 
-                @if ($bulanDipilih !== $bulanSekarang)
-                    <a
-                        href="{{ route('riwayat.absen') }}"
-                        class="px-5 py-3 rounded-xl bg-white border border-gray-200 text-gray-600 text-sm font-bold hover:bg-gray-50 transition text-center"
-                    >
-                        Kembali ke Bulan Ini
-                    </a>
-                @endif
+                    @if ($statusFilter !== '')
+                        <a
+                            href="{{ route('riwayat.absen', ['bulan' => $bulanDipilih]) }}"
+                            class="px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm font-bold hover:bg-amber-100 transition text-center"
+                        >
+                            Reset Status
+                        </a>
+                    @endif
+
+                    @if ($bulanDipilih !== $bulanSekarang)
+                        <a
+                            href="{{ route('riwayat.absen') }}"
+                            class="px-5 py-3 rounded-xl bg-white border border-gray-200 text-gray-600 text-sm font-bold hover:bg-gray-50 transition text-center"
+                        >
+                            Kembali ke Bulan Ini
+                        </a>
+                    @endif
+                </div>
             </form>
+
+            @if (!empty($bulanPertama) && !empty($bulanTerakhir))
+                <p class="mt-3 text-xs text-gray-400">
+                    Periode magang: {{ $bulanPertama->translatedFormat('F Y') }} – {{ $bulanTerakhir->translatedFormat('F Y') }}.
+                    Tabel, ringkasan, dan unduhan mengikuti bulan yang dipilih.
+                </p>
+            @endif
         </section>
 
         <script>
-            // Halaman langsung memuat bulan yang dipilih (tanpa tombol Terapkan).
+            // Halaman langsung memuat filter bulan/status saat dipilih (kembali ke halaman 1 otomatis).
             (function () {
-                const input = document.getElementById('bulan');
+                const form = document.getElementById('form-filter-bulan');
+                const inputBulan = document.getElementById('bulan');
+                const selectStatus = document.getElementById('status');
 
-                input.addEventListener('change', function () {
-                    if (/^\d{4}-\d{2}$/.test(input.value) && input.checkValidity()) {
-                        document.getElementById('form-filter-bulan').submit();
-                    }
-                });
+                if (inputBulan) {
+                    inputBulan.addEventListener('change', function () {
+                        if (/^\d{4}-\d{2}$/.test(inputBulan.value) && inputBulan.checkValidity()) {
+                            form.submit();
+                        }
+                    });
+                }
+
+                if (selectStatus) {
+                    selectStatus.addEventListener('change', function () {
+                        form.submit();
+                    });
+                }
             })();
         </script>
 
@@ -185,37 +235,70 @@
             $ringkasan = array_merge(['hadir' => 0, 'terlambat' => 0, 'izin' => 0, 'sakit' => 0, 'alfa' => 0, 'menunggu' => 0], $ringkasan ?? []);
             $riwayat = $riwayat ?? [];
             $leaveRequests = $leaveRequests ?? collect();
+            $isPaginated = $riwayat instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator;
         @endphp
 
         @php
             $kartuRingkasan = [
-                'hadir' => ['Tepat Waktu', 'text-emerald-700'],
-                'terlambat' => ['Terlambat', 'text-amber-700'],
-                'izin' => ['Izin (disetujui)', 'text-blue-700'],
-                'sakit' => ['Sakit (disetujui)', 'text-violet-700'],
-                'alfa' => ['Alfa', 'text-red-700'],
-                'menunggu' => ['Izin Menunggu', 'text-gray-700'],
+                'hadir' => ['Tepat Waktu', 'text-emerald-700', 'hadir'],
+                'terlambat' => ['Terlambat', 'text-amber-700', 'terlambat'],
+                'izin' => ['Izin (disetujui)', 'text-blue-700', 'izin'],
+                'sakit' => ['Sakit (disetujui)', 'text-violet-700', 'sakit'],
+                'alfa' => ['Alfa', 'text-red-700', 'alfa'],
+                'menunggu' => ['Izin Menunggu', 'text-gray-700', null],
             ];
         @endphp
 
         <section class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mb-6">
             @foreach ($kartuRingkasan as $kunci => $kartu)
-                <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
-                    <p class="text-[11px] font-bold uppercase text-gray-400">{{ $kartu[0] }}</p>
-                    <p class="mt-1 text-2xl font-extrabold {{ $kartu[1] }}">{{ $ringkasan[$kunci] }}</p>
-                </div>
+                @php
+                    $targetStatus = $kartu[2];
+                    $sedangAktif = $targetStatus !== null && $statusFilter === $targetStatus;
+                @endphp
+
+                @if ($targetStatus !== null)
+                    <a
+                        href="{{ $sedangAktif
+                            ? route('riwayat.absen', ['bulan' => $bulanDipilih])
+                            : route('riwayat.absen', ['bulan' => $bulanDipilih, 'status' => $targetStatus]) }}"
+                        title="{{ $sedangAktif ? 'Klik untuk tampilkan semua status' : 'Filter daftar harian: ' . $kartu[0] }}"
+                        class="block bg-white p-4 rounded-2xl shadow-sm border transition hover:border-[#ffc107] {{ $sedangAktif ? 'border-[#ffc107] ring-2 ring-[#ffc107]/30' : 'border-gray-100' }}"
+                    >
+                        <p class="text-[11px] font-bold uppercase text-gray-400">{{ $kartu[0] }}</p>
+                        <p class="mt-1 text-2xl font-extrabold {{ $kartu[1] }}">{{ $ringkasan[$kunci] }}</p>
+                    </a>
+                @else
+                    <a
+                        href="#riwayat-izin"
+                        class="block bg-white p-4 rounded-2xl shadow-sm border border-gray-100 transition hover:border-gray-300"
+                    >
+                        <p class="text-[11px] font-bold uppercase text-gray-400">{{ $kartu[0] }}</p>
+                        <p class="mt-1 text-2xl font-extrabold {{ $kartu[1] }}">{{ $ringkasan[$kunci] }}</p>
+                    </a>
+                @endif
             @endforeach
         </section>
 
         {{-- TABEL RIWAYAT --}}
         <section class="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
             <div class="p-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <h3 class="font-bold text-gray-800">
-                    Daftar Riwayat Harian
-                </h3>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="font-bold text-gray-800">
+                        Daftar Riwayat Harian
+                    </h3>
+
+                    @if ($statusFilter !== '' && isset($opsiStatus[$statusFilter]))
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">
+                            Filter: {{ $opsiStatus[$statusFilter] }}
+                        </span>
+                    @endif
+                </div>
 
                 <span class="text-xs text-gray-500">
-                    {{ ($attendances ?? collect())->count() }} absensi · {{ collect($riwayat)->where('jenis', 'izin')->count() }} hari izin/sakit · {{ collect($riwayat)->where('jenis', 'alfa')->count() }} alfa
+                    @if ($isPaginated)
+                        Menampilkan {{ $riwayat->firstItem() ?? 0 }}–{{ $riwayat->lastItem() ?? 0 }} dari {{ $riwayat->total() }} hari ·
+                    @endif
+                    {{ ($attendances ?? collect())->count() }} absensi · {{ $ringkasan['izin'] + $ringkasan['sakit'] }} hari izin/sakit · {{ $ringkasan['alfa'] }} alfa
                 </span>
             </div>
 
@@ -468,20 +551,96 @@
                         @empty
                             <tr>
                                 <td colspan="7" class="py-12 px-6 text-center">
+                                    @if ($statusFilter !== '')
+                                        <p class="font-semibold text-gray-700">
+                                            Tidak ada data untuk status "{{ $opsiStatus[$statusFilter] ?? $statusFilter }}"
+                                        </p>
 
-                                    <p class="font-semibold text-gray-700">
-                                        Belum ada riwayat absensi atau izin
-                                    </p>
+                                        <p class="text-xs text-gray-400 mt-1">
+                                            Coba pilih status lain atau tampilkan semua data pada bulan ini.
+                                        </p>
 
-                                    <p class="text-xs text-gray-400 mt-1">
-                                        Data pada periode ini akan tampil setelah Anda melakukan absensi atau mengajukan izin.
-                                    </p>
+                                        <a
+                                            href="{{ route('riwayat.absen', ['bulan' => $bulanDipilih]) }}"
+                                            class="mt-4 inline-flex rounded-xl bg-[#ffc107] px-4 py-2 text-xs font-bold text-[#191712] hover:bg-amber-400 transition"
+                                        >
+                                            Tampilkan Semua Status
+                                        </a>
+                                    @else
+                                        <p class="font-semibold text-gray-700">
+                                            Belum ada riwayat absensi atau izin
+                                        </p>
+
+                                        <p class="text-xs text-gray-400 mt-1">
+                                            Data pada periode ini akan tampil setelah Anda melakukan absensi atau mengajukan izin.
+                                        </p>
+                                    @endif
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
+
+            {{-- PAGINATION (PAGING 10 BARIS / HALAMAN) --}}
+            @if ($isPaginated && $riwayat->hasPages())
+                <nav
+                    aria-label="Navigasi halaman riwayat harian"
+                    class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-gray-100 bg-gray-50/70 px-5 py-4"
+                >
+                    <p class="text-xs text-gray-500">
+                        Halaman <span class="font-bold text-gray-800">{{ $riwayat->currentPage() }}</span>
+                        dari <span class="font-bold text-gray-800">{{ $riwayat->lastPage() }}</span>
+                        ({{ $riwayat->firstItem() }}–{{ $riwayat->lastItem() }} dari {{ $riwayat->total() }} hari)
+                    </p>
+
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        @if ($riwayat->onFirstPage())
+                            <span class="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-300 cursor-not-allowed">
+                                Sebelumnya
+                            </span>
+                        @else
+                            <a
+                                href="{{ $riwayat->previousPageUrl() }}"
+                                class="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-bold text-gray-700 hover:bg-gray-100 transition"
+                            >
+                                Sebelumnya
+                            </a>
+                        @endif
+
+                        @foreach ($riwayat->getUrlRange(1, $riwayat->lastPage()) as $nomor => $url)
+                            @if ($nomor === $riwayat->currentPage())
+                                <span
+                                    aria-current="page"
+                                    class="px-3 py-1.5 rounded-lg bg-[#ffc107] text-xs font-extrabold text-[#191712] shadow-sm"
+                                >
+                                    {{ $nomor }}
+                                </span>
+                            @else
+                                <a
+                                    href="{{ $url }}"
+                                    class="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-bold text-gray-700 hover:bg-gray-100 transition"
+                                >
+                                    {{ $nomor }}
+                                </a>
+                            @endif
+                        @endforeach
+
+                        @if ($riwayat->hasMorePages())
+                            <a
+                                href="{{ $riwayat->nextPageUrl() }}"
+                                class="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-bold text-gray-700 hover:bg-gray-100 transition"
+                            >
+                                Berikutnya
+                            </a>
+                        @else
+                            <span class="px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-300 cursor-not-allowed">
+                                Berikutnya
+                            </span>
+                        @endif
+                    </div>
+                </nav>
+            @endif
         </section>
 
         <p class="text-xs text-gray-400 mt-4">

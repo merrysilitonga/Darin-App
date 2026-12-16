@@ -26,13 +26,12 @@
     </style>
 </head>
 <body class="antialiased bg-[#0B0F17] font-sans text-white">
-    {{-- Latar: foto tambang + gradasi basalt ke emas mineral + kontur topografi --}}
+    {{-- Latar: foto lokal + gradasi basalt ke emas mineral + kontur topografi --}}
     <div class="fixed inset-0 z-0" aria-hidden="true">
         <img
-            src="https://images.unsplash.com/photo-1776012203102-a024822685cc?q=80&w=1920&auto=format&fit=crop"
+            src="{{ asset('images/bg-darin.jpg') }}"
             alt=""
             class="absolute inset-0 w-full h-full object-cover"
-            referrerpolicy="no-referrer"
         >
         <div class="absolute inset-0 bg-gradient-to-br from-[#0B0F17]/90 via-[#0F172A]/75 to-[#451a03]/60"></div>
         <div class="absolute -top-40 -right-40 w-[600px] h-[600px] rounded-full bg-[#F59E0B]/15 blur-[120px]"></div>

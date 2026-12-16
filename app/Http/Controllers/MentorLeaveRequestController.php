@@ -6,7 +6,9 @@ use App\Models\Attendance;
 use App\Models\AttendanceCorrection;
 use App\Models\LeaveRequest;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -14,70 +16,232 @@ use Illuminate\Validation\ValidationException;
 class MentorLeaveRequestController extends Controller
 {
     /**
-     * Menampilkan pengajuan izin/sakit mahasiswa
-     * yang ditugaskan langsung kepada mentor.
+     * Menampilkan pengajuan izin/sakit, dinas luar, dan koreksi jam pulang
+     * mahasiswa bimbingan dengan filter query & paging (10 baris/halaman).
      */
     public function index(Request $request)
     {
         $mentor = $request->user();
 
         // Ambil mahasiswa yang benar-benar ditugaskan kepada mentor.
-        $studentIds = User::query()
+        $students = User::query()
             ->where('role', 'magang')
             ->where('mentor_id', $mentor->id)
-            ->pluck('id');
+            ->orderBy('name')
+            ->get(['id', 'name', 'nim']);
 
+        $studentIds = $students->pluck('id');
         $assignmentMissing = $studentIds->isEmpty();
 
-        // Koreksi absen pulang: yang menunggu di atas, lalu 20 keputusan terakhir.
-        $corrections = $assignmentMissing
-            ? collect()
-            : AttendanceCorrection::with(['user', 'attendance', 'reviewer'])
-                ->whereIn('user_id', $studentIds)
-                ->orderByRaw("CASE WHEN status = 'Menunggu' THEN 0 ELSE 1 END")
-                ->orderByDesc('created_at')
-                ->limit(50)
-                ->get()
-                ->filter(fn ($koreksi, $i) => $koreksi->status === 'Menunggu' || $i < 20)
-                ->values();
+        // Baca & validasi query filter URL (?mahasiswa=...&bulan=...&status=...&jenis=...&q=...).
+        $mahasiswaInput = $request->query('mahasiswa');
+        $mahasiswaFilter = is_numeric($mahasiswaInput) && $studentIds->contains((int) $mahasiswaInput)
+            ? (int) $mahasiswaInput
+            : null;
 
-        // Absen Dinas Luar: yang menunggu di atas, lalu 20 keputusan terakhir.
-        $dinasList = $assignmentMissing
-            ? collect()
-            : Attendance::with(['user', 'dinasReviewer'])
-                ->whereIn('user_id', $studentIds)
-                ->where('work_location', 'Dinas Luar')
-                ->whereNotNull('dinas_status')
-                ->orderByRaw("CASE WHEN dinas_status = 'Menunggu' THEN 0 ELSE 1 END")
-                ->orderByDesc('date')
-                ->limit(50)
-                ->get()
-                ->filter(fn ($absen, $i) => $absen->dinas_status === 'Menunggu' || $i < 20)
-                ->values();
+        $bulanInput = $request->query('bulan');
+        $bulanFilter = is_string($bulanInput) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $bulanInput)
+            ? $bulanInput
+            : '';
+
+        $statusInput = $request->query('status');
+        $statusFilter = is_string($statusInput) && in_array($statusInput, ['Menunggu', 'Disetujui', 'Ditolak'], true)
+            ? $statusInput
+            : '';
+
+        $jenisInput = $request->query('jenis');
+        $jenisFilter = is_string($jenisInput) && in_array($jenisInput, ['Izin', 'Sakit'], true)
+            ? $jenisInput
+            : '';
+
+        $cariInput = $request->query('q');
+        $cari = is_string($cariInput) ? mb_substr(trim($cariInput), 0, 100) : '';
+
+        $ringkasanIzin = ['total' => 0, 'menunggu' => 0, 'disetujui' => 0, 'ditolak' => 0];
+        $ringkasanDinas = ['total' => 0, 'menunggu' => 0, 'disetujui' => 0, 'ditolak' => 0];
+        $ringkasanKoreksi = ['total' => 0, 'menunggu' => 0, 'disetujui' => 0, 'ditolak' => 0];
 
         if ($assignmentMissing) {
-            $requests = collect();
+            $requests = $this->paginatorKosong($request, 'page_izin');
+            $dinasList = $this->paginatorKosong($request, 'page_dinas');
+            $corrections = $this->paginatorKosong($request, 'page_koreksi');
         } else {
-            $requests = LeaveRequest::with([
-                'user',
-                'reviewer',
-            ])
-                ->whereIn('user_id', $studentIds)
-                ->orderByRaw(
-                    "CASE WHEN status = 'Menunggu' THEN 0 ELSE 1 END"
-                )
+            $awalBulan = $bulanFilter !== ''
+                ? Carbon::createFromFormat('!Y-m', $bulanFilter, 'Asia/Jakarta')->startOfMonth()
+                : null;
+            $akhirBulan = $awalBulan?->copy()->endOfMonth();
+            $polaCari = $cari !== '' ? '%' . $cari . '%' : null;
+
+            /*
+             * 1. PENGAJUAN IZIN / SAKIT
+             */
+            $izinScope = LeaveRequest::query()
+                ->whereIn('user_id', $studentIds);
+
+            if ($mahasiswaFilter !== null) {
+                $izinScope->where('user_id', $mahasiswaFilter);
+            }
+
+            if ($awalBulan && $akhirBulan) {
+                $izinScope->where(function ($q) use ($awalBulan, $akhirBulan) {
+                    $q->where(function ($rentang) use ($awalBulan, $akhirBulan) {
+                        $rentang->whereDate('start_date', '<=', $akhirBulan->toDateString())
+                            ->whereDate('end_date', '>=', $awalBulan->toDateString());
+                    })->orWhereBetween('created_at', [
+                        $awalBulan->copy()->startOfDay(),
+                        $akhirBulan->copy()->endOfDay(),
+                    ]);
+                });
+            }
+
+            if ($jenisFilter !== '') {
+                $izinScope->where('request_type', $jenisFilter);
+            }
+
+            if ($polaCari !== null) {
+                $izinScope->where(function ($q) use ($polaCari) {
+                    $q->where('reason', 'like', $polaCari)
+                        ->orWhere('request_type', 'like', $polaCari)
+                        ->orWhereHas('user', function ($u) use ($polaCari) {
+                            $u->where('name', 'like', $polaCari)
+                                ->orWhere('nim', 'like', $polaCari);
+                        });
+                });
+            }
+
+            $ringkasanIzin = [
+                'total' => (clone $izinScope)->count(),
+                'menunggu' => (clone $izinScope)->where('status', 'Menunggu')->count(),
+                'disetujui' => (clone $izinScope)->where('status', 'Disetujui')->count(),
+                'ditolak' => (clone $izinScope)->where('status', 'Ditolak')->count(),
+            ];
+
+            $izinQuery = clone $izinScope;
+            if ($statusFilter !== '') {
+                $izinQuery->where('status', $statusFilter);
+            }
+
+            $requests = $izinQuery
+                ->with(['user', 'reviewer'])
+                ->orderByRaw("CASE WHEN status = 'Menunggu' THEN 0 ELSE 1 END")
                 ->orderByDesc('created_at')
-                ->get();
+                ->orderByDesc('id')
+                ->paginate(10, ['*'], 'page_izin')
+                ->withQueryString();
+
+            /*
+             * 2. PERSETUJUAN DINAS LUAR
+             */
+            $dinasScope = Attendance::query()
+                ->whereIn('user_id', $studentIds)
+                ->where('work_location', 'Dinas Luar')
+                ->whereNotNull('dinas_status');
+
+            if ($mahasiswaFilter !== null) {
+                $dinasScope->where('user_id', $mahasiswaFilter);
+            }
+
+            if ($awalBulan && $akhirBulan) {
+                $dinasScope->whereDate('date', '>=', $awalBulan->toDateString())
+                    ->whereDate('date', '<=', $akhirBulan->toDateString());
+            }
+
+            if ($polaCari !== null) {
+                $dinasScope->where(function ($q) use ($polaCari) {
+                    $q->where('notes', 'like', $polaCari)
+                        ->orWhere('location_name', 'like', $polaCari)
+                        ->orWhereHas('user', function ($u) use ($polaCari) {
+                            $u->where('name', 'like', $polaCari)
+                                ->orWhere('nim', 'like', $polaCari);
+                        });
+                });
+            }
+
+            $ringkasanDinas = [
+                'total' => (clone $dinasScope)->count(),
+                'menunggu' => (clone $dinasScope)->where('dinas_status', 'Menunggu')->count(),
+                'disetujui' => (clone $dinasScope)->where('dinas_status', 'Disetujui')->count(),
+                'ditolak' => (clone $dinasScope)->where('dinas_status', 'Ditolak')->count(),
+            ];
+
+            $dinasQuery = clone $dinasScope;
+            if ($statusFilter !== '') {
+                $dinasQuery->where('dinas_status', $statusFilter);
+            }
+
+            $dinasList = $dinasQuery
+                ->with(['user', 'dinasReviewer'])
+                ->orderByRaw("CASE WHEN dinas_status = 'Menunggu' THEN 0 ELSE 1 END")
+                ->orderByDesc('date')
+                ->orderByDesc('id')
+                ->paginate(10, ['*'], 'page_dinas')
+                ->withQueryString();
+
+            /*
+             * 3. KOREKSI ABSEN PULANG
+             */
+            $koreksiScope = AttendanceCorrection::query()
+                ->whereIn('user_id', $studentIds);
+
+            if ($mahasiswaFilter !== null) {
+                $koreksiScope->where('user_id', $mahasiswaFilter);
+            }
+
+            if ($awalBulan && $akhirBulan) {
+                $koreksiScope->whereHas('attendance', function ($q) use ($awalBulan, $akhirBulan) {
+                    $q->whereDate('date', '>=', $awalBulan->toDateString())
+                        ->whereDate('date', '<=', $akhirBulan->toDateString());
+                });
+            }
+
+            if ($polaCari !== null) {
+                $koreksiScope->where(function ($q) use ($polaCari) {
+                    $q->where('reason', 'like', $polaCari)
+                        ->orWhereHas('user', function ($u) use ($polaCari) {
+                            $u->where('name', 'like', $polaCari)
+                                ->orWhere('nim', 'like', $polaCari);
+                        });
+                });
+            }
+
+            $ringkasanKoreksi = [
+                'total' => (clone $koreksiScope)->count(),
+                'menunggu' => (clone $koreksiScope)->where('status', 'Menunggu')->count(),
+                'disetujui' => (clone $koreksiScope)->where('status', 'Disetujui')->count(),
+                'ditolak' => (clone $koreksiScope)->where('status', 'Ditolak')->count(),
+            ];
+
+            $koreksiQuery = clone $koreksiScope;
+            if ($statusFilter !== '') {
+                $koreksiQuery->where('status', $statusFilter);
+            }
+
+            $corrections = $koreksiQuery
+                ->with(['user', 'attendance', 'reviewer'])
+                ->orderByRaw("CASE WHEN status = 'Menunggu' THEN 0 ELSE 1 END")
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->paginate(10, ['*'], 'page_koreksi')
+                ->withQueryString();
         }
 
         return view(
             'mentor.leave-requests',
             compact(
                 'mentor',
+                'students',
                 'requests',
                 'corrections',
                 'dinasList',
-                'assignmentMissing'
+                'assignmentMissing',
+                'ringkasanIzin',
+                'ringkasanDinas',
+                'ringkasanKoreksi',
+                'mahasiswaFilter',
+                'bulanFilter',
+                'statusFilter',
+                'jenisFilter',
+                'cari'
             )
         );
     }
@@ -100,7 +264,6 @@ class MentorLeaveRequestController extends Controller
         }
 
         DB::transaction(function () use ($leaveRequest, $mentor) {
-
             $lockedRequest = LeaveRequest::whereKey($leaveRequest->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -187,7 +350,8 @@ class MentorLeaveRequestController extends Controller
     }
 
     /**
-     * Mengunduh dokumen pengajuan mahasiswa bimbingan mentor.
+     * Mengunduh atau menampilkan preview langsung (?inline=1) dokumen pengajuan
+     * mahasiswa bimbingan mentor.
      */
     public function download(Request $request, int $id)
     {
@@ -212,7 +376,29 @@ class MentorLeaveRequestController extends Controller
             'Dokumen pengajuan tidak ditemukan.'
         );
 
+        if ($request->boolean('inline')) {
+            return $disk->response($documentPath);
+        }
+
         return $disk->download($documentPath);
+    }
+
+    /**
+     * Paginator kosong saat mentor belum memiliki mahasiswa bimbingan.
+     */
+    private function paginatorKosong(Request $request, string $pageName): LengthAwarePaginator
+    {
+        return new LengthAwarePaginator(
+            [],
+            0,
+            10,
+            LengthAwarePaginator::resolveCurrentPage($pageName),
+            [
+                'path' => $request->url(),
+                'pageName' => $pageName,
+                'query' => $request->except($pageName),
+            ]
+        );
     }
 
     /**

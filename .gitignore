@@ -21,6 +21,9 @@
 /storage/*.key
 /storage/pail
 /vendor
+/repomix-output.*
+/darin-terbaru.txt
+/*-dump.txt
 _ide_helper.php
 Homestead.json
 Homestead.yaml

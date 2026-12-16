@@ -8,12 +8,14 @@ use App\Models\LeaveRequest;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 class MentorAttendanceController extends Controller
 {
     /**
      * Menampilkan pengajuan izin/sakit dan rekap kehadiran
-     * mahasiswa yang ditugaskan kepada mentor yang login.
+     * mahasiswa yang ditugaskan kepada mentor yang login
+     * dengan filter query, paging (10 baris/halaman), dan data preview harian.
      */
     public function index(Request $request)
     {
@@ -56,6 +58,18 @@ class MentorAttendanceController extends Controller
             ->translatedFormat('F Y');
 
         /*
+         * QUERY FILTER TAMBAHAN (?q=...&filter=...)
+         */
+        $cariInput = $request->query('q');
+        $cari = is_string($cariInput) ? mb_substr(trim($cariInput), 0, 100) : '';
+
+        $filterInput = $request->query('filter');
+        $statusFilter = is_string($filterInput)
+            && in_array($filterInput, ['alpa', 'dinas', 'izin_sakit', 'sempurna'], true)
+            ? $filterInput
+            : '';
+
+        /*
          * MAHASISWA BIMBINGAN
          *
          * Mentor hanya mendapatkan mahasiswa dengan mentor_id
@@ -73,28 +87,53 @@ class MentorAttendanceController extends Controller
         $assignmentMissing = $students->isEmpty();
 
         /*
-         * PENGAJUAN IZIN / SAKIT YANG MENUNGGU
+         * PENGAJUAN IZIN / SAKIT YANG MENUNGGU (PAGING 10/HALAMAN)
          */
+        $totalPendingAll = 0;
+
         if ($assignmentMissing) {
-            $pendingRequests = collect();
+            $pendingRequests = new LengthAwarePaginator(
+                [],
+                0,
+                10,
+                LengthAwarePaginator::resolveCurrentPage('page_izin'),
+                [
+                    'path' => $request->url(),
+                    'pageName' => 'page_izin',
+                    'query' => $request->except('page_izin'),
+                ]
+            );
         } else {
-            $pendingRequests = LeaveRequest::with([
-                'user',
-            ])
+            $pendingBaseQuery = LeaveRequest::query()
                 ->whereIn('user_id', $studentIds)
-                ->where('status', 'Menunggu')
+                ->where('status', 'Menunggu');
+
+            $totalPendingAll = (clone $pendingBaseQuery)->count();
+
+            $pendingListQuery = (clone $pendingBaseQuery)->with('user');
+
+            if ($cari !== '') {
+                $pola = '%' . $cari . '%';
+                $pendingListQuery->where(function ($q) use ($pola) {
+                    $q->where('reason', 'like', $pola)
+                        ->orWhere('request_type', 'like', $pola)
+                        ->orWhereHas('user', function ($u) use ($pola) {
+                            $u->where('name', 'like', $pola)
+                                ->orWhere('nim', 'like', $pola);
+                        });
+                });
+            }
+
+            $pendingRequests = $pendingListQuery
                 ->orderBy('created_at')
-                ->get();
+                ->paginate(10, ['*'], 'page_izin')
+                ->withQueryString();
         }
 
         /*
          * HINDARI QUERY JIKA BELUM ADA MAHASISWA BIMBINGAN.
          */
-        if ($assignmentMissing) {
-            $attendanceRecords = collect();
-            $approvedLeaves = collect();
-            $activeHolidays = collect();
-        } elseif (!$hasElapsedDays) {
+        if ($assignmentMissing || !$hasElapsedDays) {
             $attendanceRecords = collect();
             $approvedLeaves = collect();
             $activeHolidays = collect();
@@ -116,8 +155,14 @@ class MentorAttendanceController extends Controller
                     'user_id',
                     'date',
                     'clock_in',
+                    'clock_out',
                     'status',
                     'work_location',
+                    'dinas_status',
+                    'notes',
+                    'latitude',
+                    'longitude',
+                    'distance_meters',
                 ]);
 
             /*
@@ -147,6 +192,7 @@ class MentorAttendanceController extends Controller
                     'start_date',
                     'end_date',
                     'status',
+                    'reason',
                 ]);
 
             /*
@@ -175,7 +221,7 @@ class MentorAttendanceController extends Controller
             ->all();
 
         /*
-         * HITUNG REKAP SETIAP MAHASISWA.
+         * HITUNG REKAP SETIAP MAHASISWA + RINCIAN HARIAN UNTUK PREVIEW.
          */
         $attendanceSummaries = [];
 
@@ -194,6 +240,7 @@ class MentorAttendanceController extends Controller
             $sakit = 0;
             $alpa = 0;
             $dinas = 0;
+            $dailyDetails = [];
 
             $validInternshipPeriod =
                 $studentStart !== null &&
@@ -221,13 +268,13 @@ class MentorAttendanceController extends Controller
                         collect()
                     );
 
-                    $attendedDates = [];
+                    $attendedByDate = [];
 
                     foreach ($studentAttendances as $record) {
                         $date = $record->date?->toDateString();
 
                         if ($date && $record->clock_in) {
-                            $attendedDates[$date] = $record->work_location === 'Dinas Luar';
+                            $attendedByDate[$date] = $record;
                         }
                     }
 
@@ -264,9 +311,27 @@ class MentorAttendanceController extends Controller
                         /*
                          * Jika ada absensi masuk, status dihitung hadir.
                          */
-                        if (isset($attendedDates[$date])) {
+                        if (isset($attendedByDate[$date])) {
+                            $record = $attendedByDate[$date];
+                            $isDinas = $record->work_location === 'Dinas Luar';
+
                             $present++;
-                            $dinas += $attendedDates[$date] ? 1 : 0;
+                            $dinas += $isDinas ? 1 : 0;
+
+                            $dailyDetails[] = [
+                                'date' => $date,
+                                'status' => $record->status ?: 'Hadir',
+                                'work_location' => $record->work_location,
+                                'dinas_status' => $record->dinas_status,
+                                'clock_in' => substr((string) $record->clock_in, 0, 5),
+                                'clock_out' => $record->clock_out
+                                    ? substr((string) $record->clock_out, 0, 5)
+                                    : null,
+                                'note' => $isDinas ? ($record->tujuanDinas() ?? 'Dinas Luar') : null,
+                                'latitude' => $record->latitude,
+                                'longitude' => $record->longitude,
+                            ];
+
                             $day->addDay();
                             continue;
                         }
@@ -292,19 +357,49 @@ class MentorAttendanceController extends Controller
                         if ($leaveOnDate) {
                             if ($leaveOnDate->request_type === 'Izin') {
                                 $izin++;
+                                $dailyStatus = 'Izin';
                             } elseif ($leaveOnDate->request_type === 'Sakit') {
                                 $sakit++;
+                                $dailyStatus = 'Sakit';
                             } else {
                                 $alpa++;
+                                $dailyStatus = 'Alpa';
                             }
+
+                            $dailyDetails[] = [
+                                'date' => $date,
+                                'status' => $dailyStatus,
+                                'work_location' => null,
+                                'dinas_status' => null,
+                                'clock_in' => null,
+                                'clock_out' => null,
+                                'note' => $leaveOnDate->reason,
+                                'latitude' => null,
+                                'longitude' => null,
+                            ];
                         } else {
                             $alpa++;
+
+                            $dailyDetails[] = [
+                                'date' => $date,
+                                'status' => 'Alpa',
+                                'work_location' => null,
+                                'dinas_status' => null,
+                                'clock_in' => null,
+                                'clock_out' => null,
+                                'note' => 'Tidak ada absensi maupun izin yang disetujui',
+                                'latitude' => null,
+                                'longitude' => null,
+                            ];
                         }
 
                         $day->addDay();
                     }
                 }
             }
+
+            // Urutkan detail harian terbaru di atas untuk tampilan modal preview.
+            $dailyDetails = array_reverse($dailyDetails);
 
             /*
              * PERSENTASE KEHADIRAN.
@@ -331,15 +426,16 @@ class MentorAttendanceController extends Controller
                 'alpa' => $alpa,
                 'percentage' => $percentage,
                 'valid_period' => $validInternshipPeriod,
+                'daily_details' => $dailyDetails,
             ];
         }
 
         /*
-         * TOTAL REKAP SELURUH MAHASISWA BIMBINGAN.
+         * TOTAL REKAP SELURUH MAHASISWA BIMBINGAN (tidak terpengaruh filter & paging).
          */
         $stats = [
             'students' => count($attendanceSummaries),
-            'pending_requests' => $pendingRequests->count(),
+            'pending_requests' => $totalPendingAll,
             'effective_days' => array_sum(
                 array_column($attendanceSummaries, 'effective_days')
             ),
@@ -357,15 +453,68 @@ class MentorAttendanceController extends Controller
             ),
         ];
 
+        /*
+         * SARING REKAP BERDASARKAN QUERY ?q=... DAN ?filter=...
+         */
+        $filteredSummaries = array_values(array_filter(
+            $attendanceSummaries,
+            function (array $row) use ($cari, $statusFilter) {
+                if ($cari !== '') {
+                    $needle = mb_strtolower($cari);
+                    $name = mb_strtolower((string) ($row['student']->name ?? ''));
+                    $nim = mb_strtolower((string) ($row['student']->nim ?? ''));
+                    $divisi = mb_strtolower((string) ($row['student']->division?->name ?? ''));
+
+                    if (
+                        !str_contains($name, $needle)
+                        && !str_contains($nim, $needle)
+                        && !str_contains($divisi, $needle)
+                    ) {
+                        return false;
+                    }
+                }
+
+                return match ($statusFilter) {
+                    'alpa' => $row['alpa'] > 0,
+                    'dinas' => $row['dinas'] > 0,
+                    'izin_sakit' => ($row['izin'] + $row['sakit']) > 0,
+                    'sempurna' => $row['effective_days'] > 0 && $row['alpa'] === 0,
+                    default => true,
+                };
+            }
+        ));
+
+        /*
+         * PAGING 10 BARIS / HALAMAN UNTUK REKAP KEHADIRAN (?page_rekap=...)
+         */
+        $perPage = 10;
+        $rekapPage = LengthAwarePaginator::resolveCurrentPage('page_rekap');
+        $rekapCollection = collect($filteredSummaries)->values();
+
+        $rekapHalaman = new LengthAwarePaginator(
+            $rekapCollection->forPage($rekapPage, $perPage)->values(),
+            $rekapCollection->count(),
+            $perPage,
+            $rekapPage,
+            [
+                'path' => $request->url(),
+                'pageName' => 'page_rekap',
+                'query' => $request->except('page_rekap'),
+            ]
+        );
+
         return view('mentor.attendance', compact(
             'mentor',
             'students',
             'pendingRequests',
             'attendanceSummaries',
+            'rekapHalaman',
             'assignmentMissing',
             'stats',
             'month',
-            'monthLabel'
+            'monthLabel',
+            'cari',
+            'statusFilter'
         ));
     }
 }

@@ -12,6 +12,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -465,20 +466,99 @@ class AttendanceController extends Controller
     }
 
     /**
-     * Menampilkan halaman riwayat absensi mahasiswa.
+     * Menampilkan halaman riwayat absensi mahasiswa dengan filter query & paging (10 baris/halaman).
      */
     public function history(Request $request)
     {
-        // Halaman riwayat menampilkan data terbaru lebih dulu.
+        // $riwayat tetap array penuh sebulan agar kompatibel dengan seluruh test.
         [$user, $attendances, $periode, $leaveRequests, $riwayat, $ringkasan] =
             $this->riwayatLengkap($request, 'desc');
 
         [$bulanPertama, $bulanTerakhir] = $this->rentangBulanMagang($user);
 
+        // Filter daftar harian berdasarkan query ?status=... (ringkasan tetap dari seluruh bulan).
+        $statusFilter = $this->validasiFilterStatus($request->query('status'));
+        $riwayatTersaring = $this->filterRiwayatByStatus($riwayat, $statusFilter);
+
+        // Paging 10 baris per halaman sambil mempertahankan query ?bulan dan ?status.
+        $perPage = 10;
+        $halaman = LengthAwarePaginator::resolveCurrentPage();
+        $koleksiRiwayat = collect($riwayatTersaring)->values();
+
+        $riwayatHalaman = new LengthAwarePaginator(
+            $koleksiRiwayat->forPage($halaman, $perPage)->values(),
+            $koleksiRiwayat->count(),
+            $perPage,
+            $halaman,
+            [
+                'path' => $request->url(),
+                'query' => $request->except('page'),
+            ]
+        );
+
         return view(
             'attendance.history',
-            compact('user', 'attendances', 'periode', 'leaveRequests', 'riwayat', 'ringkasan', 'bulanPertama', 'bulanTerakhir')
+            compact(
+                'user',
+                'attendances',
+                'periode',
+                'leaveRequests',
+                'riwayat',
+                'riwayatHalaman',
+                'ringkasan',
+                'bulanPertama',
+                'bulanTerakhir',
+                'statusFilter'
+            )
         );
+    }
+
+    /**
+     * Validasi nilai query filter status pada halaman riwayat.
+     */
+    private function validasiFilterStatus(mixed $status): string
+    {
+        $diizinkan = ['hadir', 'terlambat', 'dinas_luar', 'izin', 'sakit', 'alfa', 'libur'];
+
+        if (!is_string($status)) {
+            return '';
+        }
+
+        $nilai = strtolower(trim($status));
+
+        return in_array($nilai, $diizinkan, true) ? $nilai : '';
+    }
+
+    /**
+     * Menyaring daftar harian berdasarkan query status.
+     */
+    private function filterRiwayatByStatus(array $riwayat, string $statusFilter): array
+    {
+        if ($statusFilter === '') {
+            return $riwayat;
+        }
+
+        return array_values(array_filter($riwayat, function (array $baris) use ($statusFilter) {
+            return match ($statusFilter) {
+                'hadir' => $baris['jenis'] === 'absen'
+                    && !$baris['attendance']->dinasDitolak()
+                    && $baris['attendance']->status === 'Hadir',
+                'terlambat' => $baris['jenis'] === 'absen'
+                    && !$baris['attendance']->dinasDitolak()
+                    && $baris['attendance']->status === 'Terlambat',
+                'dinas_luar' => $baris['jenis'] === 'absen'
+                    && $baris['attendance']->work_location === 'Dinas Luar',
+                'izin' => $baris['jenis'] === 'izin'
+                    && $baris['leave']?->request_type === 'Izin',
+                'sakit' => $baris['jenis'] === 'izin'
+                    && $baris['leave']?->request_type === 'Sakit',
+                'alfa' => $baris['jenis'] === 'alfa'
+                    || ($baris['jenis'] === 'absen' && $baris['attendance']->dinasDitolak())
+                    || ($baris['jenis'] === 'izin' && $baris['leave']?->status === 'Ditolak'),
+                'libur' => $baris['jenis'] === 'libur',
+                default => true,
+            };
+        }));
     }
 
     /**
