@@ -1,151 +1,139 @@
-<!DOCTYPE html>
-<html lang="id">
+@extends('layouts.darin-auth')
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+@section('title', 'Daftar Akun Mentor')
+@section('lebarKartu', 'max-w-[640px]')
+@section('judulError', 'Pendaftaran akun mentor belum berhasil.')
 
-    <title>Daftar Akun Mentor - DARIN</title>
+@section('judul')
+    Pendaftaran Akun<br>
+    <span class="bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#B45309] bg-clip-text text-transparent">Mentor DARIN</span>
+@endsection
 
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <style>body { font-family: 'Plus Jakarta Sans', sans-serif; }</style>
-</head>
+@section('isi')
+    <p class="mb-6 text-[13px] leading-relaxed text-white/65">
+        Lengkapi data pembimbing di bawah ini untuk membuat akun Mentor baru.
+    </p>
 
-<body class="bg-[#191712] text-white flex items-center justify-center min-h-screen p-4 overflow-y-auto">
+    <form
+        id="register-form"
+        action="{{ route('mentor.register.process') }}"
+        method="POST"
+        enctype="multipart/form-data"
+        data-darin-form
+        autocomplete="off"
+        class="space-y-4"
+    >
+        @csrf
 
-    <!-- CONTAINER UTAMA -->
-    <div class="w-full max-w-lg bg-white text-gray-800 rounded-3xl shadow-2xl overflow-hidden relative border border-white/5 my-8">
+        <x-darin.field
+            name="name"
+            label="Nama Lengkap & Gelar"
+            icon="user"
+            :value="old('name')"
+            required
+            autofocus
+            maxlength="255"
+            placeholder="Masukkan nama lengkap dan gelar"
+        />
 
-        <!-- GARIS HAZARD -->
-        <div
-            class="h-3 w-full"
-            style="background: repeating-linear-gradient(45deg, #ffc107, #ffc107 15px, #191712 15px, #191712 30px);">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <x-darin.field
+                name="nip"
+                label="NIP"
+                icon="id-card"
+                :value="old('nip')"
+                maxlength="50"
+                placeholder="Masukkan NIP"
+            />
+
+            <x-darin.field
+                name="phone"
+                label="No. Telepon / WhatsApp"
+                type="tel"
+                icon="phone"
+                :value="old('phone')"
+                maxlength="30"
+                placeholder="Contoh: 08123456789"
+            />
         </div>
 
-        <div class="p-8">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <x-darin.field
+                name="division"
+                label="Divisi"
+                icon="map-pin"
+                :value="old('division')"
+                maxlength="255"
+                placeholder="Contoh: Teknologi Informasi"
+            />
 
-            <!-- LOGO -->
-            <div class="flex flex-col items-center mb-6">
+            <x-darin.field
+                name="position"
+                label="Jabatan"
+                icon="book"
+                :value="old('position')"
+                maxlength="255"
+                placeholder="Contoh: Supervisor"
+            />
+        </div>
 
-                <img src="{{ asset('images/logo-esdm.png') }}" alt="Logo Kementerian ESDM" class="mx-auto mb-3 h-20 w-auto">
+        <x-darin.field
+            name="email"
+            label="Alamat Email Aktif"
+            type="email"
+            icon="mail"
+            :value="old('email')"
+            required
+            maxlength="255"
+            autocomplete="off"
+            placeholder="nama@esdm.go.id"
+        />
 
-                <h1 class="text-3xl font-extrabold tracking-wider text-black">
-                    DARIN
-                </h1>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <x-darin.field
+                name="password"
+                label="Kata Sandi"
+                type="password"
+                icon="lock"
+                required
+                minlength="8"
+                autocomplete="new-password"
+                placeholder="Minimal 8 karakter"
+            />
 
-                <p class="text-[10px] font-bold uppercase tracking-widest text-gray-500 mt-1 text-center">
-                    PENDAFTARAN AKUN MENTOR
-                </p>
+            <x-darin.field
+                name="password_confirmation"
+                label="Konfirmasi Kata Sandi"
+                type="password"
+                icon="lock"
+                required
+                minlength="8"
+                autocomplete="new-password"
+                placeholder="Ulangi kata sandi"
+            />
+        </div>
 
-                <p class="text-xs text-gray-500 mt-1">
-                    Lengkapi data untuk membuat akun pembimbing
-                </p>
-
-            </div>
-
-
-            <!-- ERROR -->
-            @if($errors->any())
-                <div class="mb-4 p-3 bg-red-100 border border-red-200 text-red-600 text-xs rounded-xl text-center font-medium">
-                    {{ $errors->first() }}
-                </div>
-            @endif
-
-
-            <!-- FORM -->
-            <!-- PERUBAHAN 1: Action diubah ke route mentor.register.process -->
-            <form
-                id="register-form"
-                action="{{ route('mentor.register.process') }}" 
-                method="POST"
-                enctype="multipart/form-data"
-                class="space-y-4"
+        <div class="pt-2">
+            <button
+                type="submit"
+                class="group relative flex w-full cursor-pointer items-center justify-center gap-3 rounded-full bg-gradient-to-br from-[#F59E0B] to-[#D97706] py-4 pl-7 pr-6 text-[15px] font-bold text-[#0B0F17] shadow-[0_10px_30px_-10px_rgba(245,158,11,0.5)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_15px_40px_-10px_rgba(245,158,11,0.6)] active:translate-y-0 disabled:cursor-wait disabled:opacity-70 disabled:hover:translate-y-0"
             >
-
-                @csrf
-
-                <!-- NAMA -->
-                <div>
-                    <label for="name" class="block text-xs font-bold text-gray-700 mb-1.5">
-                        Nama Lengkap & Gelar
-                    </label>
-                    <input type="text" id="name" name="name" value="{{ old('name') }}" required placeholder="Masukkan nama dan gelar"
-                        class="w-full px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition">
-                </div>
-
-
-                <!-- ==================== FIELD MENTOR ==================== -->
-                <!-- PERUBAHAN 2: Class 'hidden' dihapus, dan atribut 'disabled' pada input dihapus -->
-                <div class="space-y-4">
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1.5">NIP</label>
-                            <input type="text" name="nip" value="{{ old('nip') }}" placeholder="Masukkan NIP"
-                                class="w-full px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition">
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1.5">No. Telepon / WhatsApp</label>
-                            <input type="tel" name="phone" value="{{ old('phone') }}" placeholder="Contoh: 08123456789"
-                                class="w-full px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition">
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1.5">Divisi</label>
-                            <input type="text" name="division" value="{{ old('division') }}" placeholder="Contoh: Teknologi Informasi"
-                                class="w-full px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition">
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1.5">Jabatan</label>
-                            <input type="text" name="position" value="{{ old('position') }}" placeholder="Contoh: Supervisor"
-                                class="w-full px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- EMAIL -->
-                <div>
-                    <label for="email" class="block text-xs font-bold text-gray-700 mb-1.5">Alamat Email Aktif</label>
-                    <input type="email" id="email" name="email" value="{{ old('email') }}" required placeholder="Masukkan email aktif"
-                        class="w-full px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition">
-                </div>
-
-                <!-- PASSWORD -->
-                <div>
-                    <label for="password" class="block text-xs font-bold text-gray-700 mb-1.5">Password</label>
-                    <input type="password" id="password" name="password" required minlength="8" placeholder="Buat password minimal 8 karakter"
-                        class="w-full px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition">
-                </div>
-
-                <!-- KONFIRMASI PASSWORD -->
-                <div>
-                    <label for="password_confirmation" class="block text-xs font-bold text-gray-700 mb-1.5">Konfirmasi Password</label>
-                    <input type="password" id="password_confirmation" name="password_confirmation" required minlength="8" placeholder="Masukkan kembali password"
-                        class="w-full px-4 py-3 bg-[#fdfdfd] border border-gray-200 rounded-xl text-sm text-gray-800 focus:outline-none focus:border-[#ffc107] focus:ring-1 focus:ring-[#ffc107] transition">
-                </div>
-
-                <!-- SUBMIT -->
-                <button type="submit" class="w-full py-3.5 bg-[#ffc107] hover:bg-[#e0ac06] text-black font-extrabold rounded-xl shadow-lg shadow-[#ffc107]/20 transition mt-2">
-                    Daftar Sebagai Mentor
-                </button>
-
-            </form>
-
-            <!-- LOGIN -->
-            <div class="text-center mt-6">
-                <p class="text-xs text-gray-500">
-                    Sudah punya akun?
-                    <a href="{{ route('login') }}" class="text-amber-600 font-bold hover:underline">
-                        Login di sini
-                    </a>
-                </p>
-            </div>
-
+                <span class="relative z-10" data-teks>Daftar Sebagai Mentor</span>
+                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-black/15 backdrop-blur-md transition-transform duration-300 group-hover:translate-x-0.5">
+                    <x-darin.icon name="arrow-right" :size="16" />
+                </span>
+                <span class="pointer-events-none absolute inset-0 rounded-full bg-white opacity-0 transition-opacity duration-300 group-hover:opacity-10"></span>
+            </button>
         </div>
+    </form>
+
+    <div class="mt-6 border-t border-white/10 pt-5 text-center">
+        <a
+            href="{{ route('admin.users') }}"
+            class="inline-flex items-center gap-2 text-[13px] font-semibold text-[#FBBF24] transition-colors hover:text-[#F59E0B]"
+        >
+            <x-darin.icon name="arrow-left" :size="14" />
+            Kembali ke Manajemen Pengguna
+        </a>
     </div>
-</body>
-</html>
+@endsection

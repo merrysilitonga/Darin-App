@@ -4,8 +4,7 @@ import React, { useState } from "react";
 import { motion } from "framer-motion";
 import { Eye, EyeOff, Loader2, LogIn, Mail, Lock, AlertCircle, Gem, Calculator } from "lucide-react";
 
-const BACKGROUND_POSTER =
-  "https://images.unsplash.com/photo-1776012203102-a024822685cc?q=80&w=1920&auto=format&fit=crop";
+const BACKGROUND_POSTER = "/images/bg-darin.jpg";
 
 interface LoginHeroDarinProps {
   className?: string;
@@ -25,7 +24,7 @@ interface LoginHeroDarinProps {
   registerUrl?: string;
   /** Soal verifikasi penjumlahan dari server, mis. "7 + 5". Kosong = verifikasi nonaktif. */
   soalCaptcha?: string | null;
-  /** Video latar opsional (mis. /videos/darin-tambang.mp4). Tanpa ini, gambar poster yang tampil. */
+  /** Video latar opsional (mis. /videos/darin-tambang.mp4). Tanpa ini, gambar lokal yang tampil. */
   videoSrc?: string;
 }
 
@@ -53,17 +52,25 @@ export default function LoginHeroDarin({
   return (
     <>
       <section className={"relative min-h-screen w-full overflow-hidden font-sans bg-[#0B0F17] " + (className || "")}>
-        {/* Video Background */}
-        <video
-          autoPlay
-          muted
-          loop
-          playsInline
-          poster={BACKGROUND_POSTER}
-          className="absolute inset-0 w-full h-full object-cover z-0"
-        >
-          {videoSrc && <source src={videoSrc} type="video/mp4" />}
-        </video>
+        {/* Background: video lokal jika ada, selain itu pakai gambar lokal */}
+        {videoSrc ? (
+          <video
+            autoPlay
+            muted
+            loop
+            playsInline
+            poster={BACKGROUND_POSTER}
+            className="absolute inset-0 w-full h-full object-cover z-0"
+          >
+            <source src={videoSrc} type="video/mp4" />
+          </video>
+        ) : (
+          <img
+            src={BACKGROUND_POSTER}
+            alt=""
+            className="absolute inset-0 w-full h-full object-cover z-0"
+          />
+        )}
 
         {/* Overlay for readability — gradasi basalt ke emas mineral */}
         <div className="absolute inset-0 bg-gradient-to-br from-[#0B0F17]/90 via-[#0F172A]/75 to-[#451a03]/60 z-0" />
@@ -151,7 +158,7 @@ export default function LoginHeroDarin({
               Magang <span className="bg-gradient-to-r from-[#FBBF24] via-[#F59E0B] to-[#B45309] bg-clip-text text-transparent">DARIN</span>
             </motion.h1>
 
-            {/* Login Form (menggantikan CTA Row) */}
+            {/* Login Form */}
             <motion.form
               method="POST"
               action={action}

@@ -4,16 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\Attendance;
 use App\Models\Division;
-use App\Models\Logbook;
-use App\Models\Location;
-use App\Models\LeaveRequest;
 use App\Models\Holiday;
+use App\Models\LeaveRequest;
+use App\Models\Location;
+use App\Models\Logbook;
 use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminController extends Controller
@@ -39,22 +39,120 @@ class AdminController extends Controller
     }
 
     /**
-     * Daftar pengguna beserta pilihan divisi, mentor, dan lokasi.
+     * Daftar pengguna beserta pilihan divisi, mentor, dan lokasi
+     * dengan filter query dan pagination (10 baris/halaman).
      */
-    public function users()
+    public function users(Request $request)
     {
-        // Hanya Mentor & Mahasiswa; akun Admin/HR tidak dikelola dari halaman ini.
-        $users = User::with(['division', 'mentor', 'location'])
-            ->whereIn('role', ['magang', 'mentor'])
-            ->where('approval_status', '!=', 'Menunggu')
-            ->orderBy('name')
-            ->get();
+        // Baca & validasi query filter URL (?role=...&status=...&divisi=...&q=...).
+        $roleInput = $request->query('role');
+        $roleFilter = is_string($roleInput) && in_array($roleInput, ['magang', 'mentor'], true)
+            ? $roleInput
+            : '';
 
-        // Mahasiswa yang daftar sendiri dan menunggu persetujuan.
-        $pendaftar = User::where('role', 'magang')
-            ->where('approval_status', 'Menunggu')
+        $statusInput = $request->query('status');
+        $statusFilter = is_string($statusInput)
+            && in_array($statusInput, ['aktif', 'nonaktif', 'periode_terisi', 'periode_kosong'], true)
+            ? $statusInput
+            : '';
+
+        $divisiInput = $request->query('divisi');
+        $divisiFilter = '';
+        if (is_string($divisiInput)) {
+            $trimmedDivisi = trim($divisiInput);
+            if ($trimmedDivisi === 'kosong' || ctype_digit($trimmedDivisi)) {
+                $divisiFilter = $trimmedDivisi;
+            }
+        }
+
+        $cariInput = $request->query('q');
+        $cari = is_string($cariInput) ? mb_substr(trim($cariInput), 0, 100) : '';
+
+        // Hanya Mentor & Mahasiswa; akun Admin/HR tidak dikelola dari halaman ini.
+        $baseUsersQuery = User::query()
+            ->whereIn('role', ['magang', 'mentor'])
+            ->where('approval_status', '!=', 'Menunggu');
+
+        // Ringkasan global untuk kartu statistik (tidak terpotong pagination).
+        $ringkasanUsers = [
+            'total' => (clone $baseUsersQuery)->count(),
+            'magang' => (clone $baseUsersQuery)->where('role', 'magang')->count(),
+            'mentor' => (clone $baseUsersQuery)->where('role', 'mentor')->count(),
+            'periode' => (clone $baseUsersQuery)
+                ->where('role', 'magang')
+                ->whereNotNull('start_date')
+                ->whereNotNull('end_date')
+                ->count(),
+            'nonaktif' => (clone $baseUsersQuery)->where('is_active', false)->count(),
+        ];
+
+        // Terapkan filter query pada Daftar Pengguna.
+        $usersQuery = clone $baseUsersQuery;
+
+        if ($roleFilter !== '') {
+            $usersQuery->where('role', $roleFilter);
+        }
+
+        if ($statusFilter === 'aktif') {
+            $usersQuery->where('is_active', true);
+        } elseif ($statusFilter === 'nonaktif') {
+            $usersQuery->where('is_active', false);
+        } elseif ($statusFilter === 'periode_terisi') {
+            $usersQuery->where('role', 'magang')
+                ->whereNotNull('start_date')
+                ->whereNotNull('end_date');
+        } elseif ($statusFilter === 'periode_kosong') {
+            $usersQuery->where('role', 'magang')
+                ->where(function ($sub) {
+                    $sub->whereNull('start_date')
+                        ->orWhereNull('end_date');
+                });
+        }
+
+        if ($divisiFilter === 'kosong') {
+            $usersQuery->whereNull('division_id');
+        } elseif ($divisiFilter !== '') {
+            $usersQuery->where('division_id', (int) $divisiFilter);
+        }
+
+        if ($cari !== '') {
+            $pola = '%' . $cari . '%';
+            $usersQuery->where(function ($sub) use ($pola) {
+                $sub->where('name', 'like', $pola)
+                    ->orWhere('email', 'like', $pola)
+                    ->orWhere('nim', 'like', $pola)
+                    ->orWhere('university', 'like', $pola);
+            });
+        }
+
+        $users = $usersQuery
+            ->with(['division', 'mentor', 'location'])
+            ->orderBy('name')
+            ->paginate(10, ['*'], 'page_pengguna')
+            ->withQueryString();
+
+        // Mahasiswa yang daftar sendiri dan menunggu persetujuan (paging terpisah 10/halaman).
+        $pendaftarBaseQuery = User::query()
+            ->where('role', 'magang')
+            ->where('approval_status', 'Menunggu');
+
+        $totalPendaftarMenunggu = (clone $pendaftarBaseQuery)->count();
+
+        $pendaftarQuery = clone $pendaftarBaseQuery;
+        if ($cari !== '') {
+            $pola = '%' . $cari . '%';
+            $pendaftarQuery->where(function ($sub) use ($pola) {
+                $sub->where('name', 'like', $pola)
+                    ->orWhere('email', 'like', $pola)
+                    ->orWhere('nim', 'like', $pola)
+                    ->orWhere('university', 'like', $pola);
+            });
+        }
+
+        $pendaftar = $pendaftarQuery
             ->orderBy('created_at')
-            ->get();
+            ->paginate(10, ['*'], 'page_pendaftar')
+            ->withQueryString();
 
         $divisions = Division::orderBy('name')->get();
 
@@ -70,7 +168,13 @@ class AdminController extends Controller
             'pendaftar',
             'divisions',
             'mentors',
-            'locations'
+            'locations',
+            'ringkasanUsers',
+            'totalPendaftarMenunggu',
+            'roleFilter',
+            'statusFilter',
+            'divisiFilter',
+            'cari'
         ));
     }
 
@@ -280,13 +384,37 @@ class AdminController extends Controller
     */
 
     /**
-     * Menampilkan divisi beserta anggota dan jumlah pengguna.
+     * Menampilkan divisi beserta anggota dan jumlah pengguna
+     * dengan filter query dan pagination (10 divisi/halaman).
      */
-    public function divisions()
+    public function divisions(Request $request)
     {
-        $divisions = Division::with([
-            'users' => function ($query) {
-                $query->select(
+        $cariInput = $request->query('q');
+        $cari = is_string($cariInput) ? mb_substr(trim($cariInput), 0, 100) : '';
+
+        $filterInput = $request->query('filter');
+        $statusFilter = is_string($filterInput)
+            && in_array($filterInput, ['ada_mahasiswa', 'ada_mentor', 'kosong', 'tanpa_mentor'], true)
+            ? $filterInput
+            : '';
+
+        // Ringkasan global untuk kartu statistik (tidak terpotong pagination).
+        $ringkasanDivisi = [
+            'total_divisi' => Division::count(),
+            'total_mahasiswa' => User::where('role', 'magang')
+                ->whereNotNull('division_id')
+                ->count(),
+            'total_mentor' => User::where('role', 'mentor')
+                ->whereNotNull('division_id')
+                ->count(),
+            'divisi_kosong' => Division::whereDoesntHave('users', function ($query) {
+                $query->whereIn('role', ['magang', 'mentor']);
+            })->count(),
+        ];
+
+        $query = Division::with([
+            'users' => function ($userQuery) {
+                $userQuery->select(
                     'id',
                     'name',
                     'email',
@@ -295,25 +423,60 @@ class AdminController extends Controller
                     'nim',
                     'university',
                     'study_program',
-                    'mentor_id'
+                    'mentor_id',
+                    'is_active'
                 )
-                ->whereIn('role', ['magang', 'mentor'])
-                ->orderBy('name');
+                    ->whereIn('role', ['magang', 'mentor'])
+                    ->with('mentor:id,name')
+                    ->orderBy('name');
             },
         ])
             ->withCount('users')
             ->withCount([
-                'users as interns_count' => function ($query) {
-                    $query->where('role', 'magang');
+                'users as interns_count' => function ($userQuery) {
+                    $userQuery->where('role', 'magang');
                 },
-                'users as mentors_count' => function ($query) {
-                    $query->where('role', 'mentor');
+                'users as mentors_count' => function ($userQuery) {
+                    $userQuery->where('role', 'mentor');
                 },
-            ])
-            ->orderBy('name')
-            ->get();
+            ]);
 
-        return view('admin.divisions', compact('divisions'));
+        if ($cari !== '') {
+            $pola = '%' . $cari . '%';
+            $query->where(function ($sub) use ($pola) {
+                $sub->where('name', 'like', $pola)
+                    ->orWhereHas('users', function ($userQuery) use ($pola) {
+                        $userQuery->whereIn('role', ['magang', 'mentor'])
+                            ->where(function ($u) use ($pola) {
+                                $u->where('name', 'like', $pola)
+                                    ->orWhere('email', 'like', $pola)
+                                    ->orWhere('nim', 'like', $pola);
+                            });
+                    });
+            });
+        }
+
+        if ($statusFilter === 'ada_mahasiswa') {
+            $query->whereHas('users', fn ($q) => $q->where('role', 'magang'));
+        } elseif ($statusFilter === 'ada_mentor') {
+            $query->whereHas('users', fn ($q) => $q->where('role', 'mentor'));
+        } elseif ($statusFilter === 'kosong') {
+            $query->whereDoesntHave('users', fn ($q) => $q->whereIn('role', ['magang', 'mentor']));
+        } elseif ($statusFilter === 'tanpa_mentor') {
+            $query->whereDoesntHave('users', fn ($q) => $q->where('role', 'mentor'));
+        }
+
+        $divisions = $query
+            ->orderBy('name')
+            ->paginate(10, ['*'], 'page_divisi')
+            ->withQueryString();
+
+        return view('admin.divisions', compact(
+            'divisions',
+            'ringkasanDivisi',
+            'cari',
+            'statusFilter'
+        ));
     }
 
     /**
@@ -404,10 +567,10 @@ class AdminController extends Controller
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Menampilkan rekap dengan filter pencarian, bulan, divisi, dan mentor.
+   /**
+     * Menampilkan rekap dengan filter pencarian, bulan, divisi, mentor, dan status.
      * Termasuk perhitungan hari kerja efektif berdasarkan periode magang
-     * serta kalender hari libur aktif.
+     * serta kalender hari libur aktif dan pagination (default 10 baris/halaman).
      */
     public function attendance(Request $request)
     {
@@ -424,10 +587,16 @@ class AdminController extends Controller
             'selectedMentor' => $selectedMentor,
         ] = $filters;
 
-        $perPage = (int) $request->query('per_page', 25);
+        $statusInput = $request->query('status');
+        $statusFilter = is_string($statusInput)
+            && in_array($statusInput, ['Hadir', 'Terlambat', 'Dinas Luar', 'Belum Pulang'], true)
+            ? $statusInput
+            : '';
+
+        $perPage = (int) $request->query('per_page', 10);
 
         if (!in_array($perPage, self::REKAP_PER_PAGE_OPTIONS, true)) {
-            $perPage = 25;
+            $perPage = 10;
         }
 
         /*
@@ -443,8 +612,18 @@ class AdminController extends Controller
             'terlambat' => (clone $attendanceBase)->where('status', 'Terlambat')->count(),
         ];
 
-        $attendances = (clone $attendanceBase)
-            ->with(['user.division'])
+        $attendanceListQuery = clone $attendanceBase;
+
+        if ($statusFilter === 'Hadir' || $statusFilter === 'Terlambat') {
+            $attendanceListQuery->where('status', $statusFilter);
+        } elseif ($statusFilter === 'Dinas Luar') {
+            $attendanceListQuery->where('work_location', 'Dinas Luar');
+        } elseif ($statusFilter === 'Belum Pulang') {
+            $attendanceListQuery->whereNotNull('clock_in')->whereNull('clock_out');
+        }
+
+        $attendances = $attendanceListQuery
+            ->with(['user.division', 'user.mentor', 'dinasReviewer'])
             ->orderByDesc('date')
             ->orderByDesc('clock_in')
             ->paginate($perPage, ['*'], 'page')
@@ -458,7 +637,7 @@ class AdminController extends Controller
         ];
 
         $logbooks = (clone $logbookBase)
-            ->with(['user.division'])
+            ->with(['user.division', 'user.mentor'])
             ->orderByDesc('date')
             ->orderByDesc('created_at')
             ->paginate($perPage, ['*'], 'logbook_page')
@@ -466,14 +645,10 @@ class AdminController extends Controller
 
         // Pengajuan izin/sakit yang melintasi bulan tetap ditampilkan
         // apabila rentang pengajuannya beririsan dengan bulan laporan.
-        $leaveRequestsQuery = LeaveRequest::with([
-            'user.division', 'user.mentor', 'reviewer',
-        ])->orderByRaw(
-            "CASE WHEN status = 'Menunggu' THEN 0 WHEN status = 'Disetujui' THEN 1 ELSE 2 END"
-        )->orderByDesc('created_at');
+        $leaveRequestsBase = LeaveRequest::query();
 
         if ($search !== '') {
-            $leaveRequestsQuery->whereHas('user', function ($userQuery) use ($search) {
+            $leaveRequestsBase->whereHas('user', function ($userQuery) use ($search) {
                 $userQuery->where(function ($q) use ($search) {
                     $q->where('name', 'like', '%' . $search . '%')
                         ->orWhere('email', 'like', '%' . $search . '%');
@@ -483,19 +658,19 @@ class AdminController extends Controller
 
         if ($validMonth) {
             $leavePeriod = Carbon::createFromFormat('!Y-m', $month, 'Asia/Jakarta');
-            $leaveRequestsQuery
+            $leaveRequestsBase
                 ->whereDate('start_date', '<=', $leavePeriod->copy()->endOfMonth()->toDateString())
                 ->whereDate('end_date', '>=', $leavePeriod->copy()->startOfMonth()->toDateString());
         }
 
         if ($validDivisionId) {
-            $leaveRequestsQuery->whereHas('user', function ($userQuery) use ($divisionId) {
+            $leaveRequestsBase->whereHas('user', function ($userQuery) use ($divisionId) {
                 $userQuery->where('division_id', (int) $divisionId);
             });
         }
 
         if ($validMentorId) {
-            $leaveRequestsQuery->whereHas('user', function ($userQuery) use ($selectedMentor) {
+            $leaveRequestsBase->whereHas('user', function ($userQuery) use ($selectedMentor) {
                 if ($selectedMentor) {
                     $userQuery->where('mentor_id', $selectedMentor->id);
                 } else {
@@ -504,7 +679,29 @@ class AdminController extends Controller
             });
         }
 
-        $leaveRequests = $leaveRequestsQuery->get();
+        $leaveStats = [
+            'leave_total' => (clone $leaveRequestsBase)->count(),
+            'leave_approved' => (clone $leaveRequestsBase)->where('status', 'Disetujui')->count(),
+            'leave_pending' => (clone $leaveRequestsBase)->where('status', 'Menunggu')->count(),
+            'leave_rejected' => (clone $leaveRequestsBase)->where('status', 'Ditolak')->count(),
+            'leave_izin_approved' => (clone $leaveRequestsBase)
+                ->where('request_type', 'Izin')
+                ->where('status', 'Disetujui')
+                ->count(),
+            'leave_sakit_approved' => (clone $leaveRequestsBase)
+                ->where('request_type', 'Sakit')
+                ->where('status', 'Disetujui')
+                ->count(),
+        ];
+
+        $leaveRequests = (clone $leaveRequestsBase)
+            ->with(['user.division', 'user.mentor', 'reviewer'])
+            ->orderByRaw(
+                "CASE WHEN status = 'Menunggu' THEN 0 WHEN status = 'Disetujui' THEN 1 ELSE 2 END"
+            )
+            ->orderByDesc('created_at')
+            ->paginate($perPage, ['*'], 'leave_page')
+            ->withQueryString();
 
         $divisions = Division::orderBy('name')->get();
         $mentors = User::where('role', 'mentor')->with('division')->orderBy('name')->get();
@@ -689,20 +886,7 @@ class AdminController extends Controller
             }
         }
 
-        $stats = $attendanceStats + $logbookStats + [
-            'leave_total' => $leaveRequests->count(),
-            'leave_approved' => $leaveRequests->where('status', 'Disetujui')->count(),
-            'leave_pending' => $leaveRequests->where('status', 'Menunggu')->count(),
-            'leave_rejected' => $leaveRequests->where('status', 'Ditolak')->count(),
-            'leave_izin_approved' => $leaveRequests
-                ->where('request_type', 'Izin')
-                ->where('status', 'Disetujui')
-                ->count(),
-            'leave_sakit_approved' => $leaveRequests
-                ->where('request_type', 'Sakit')
-                ->where('status', 'Disetujui')
-                ->count(),
-        ];
+        $stats = $attendanceStats + $logbookStats + $leaveStats;
 
         return view('admin.attendance', compact(
             'attendances',
@@ -717,6 +901,7 @@ class AdminController extends Controller
             'month',
             'divisionId',
             'mentorId',
+            'statusFilter',
             'perPage'
         ));
     }
@@ -777,7 +962,7 @@ class AdminController extends Controller
         if ($filters['validMonth']) {
             $period = Carbon::createFromFormat('!Y-m', $filters['month'], 'Asia/Jakarta');
             $query->whereDate('date', '>=', $period->copy()->startOfMonth()->toDateString())
-            ->whereDate('date', '<=', $period->copy()->endOfMonth()->toDateString());
+                ->whereDate('date', '<=', $period->copy()->endOfMonth()->toDateString());
         }
 
         if ($filters['validDivisionId']) {
