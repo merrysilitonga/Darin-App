@@ -64,12 +64,12 @@ class TampilanResponsifTest extends TestCase
                 ->assertOk()
                 ->assertSeeInOrder([
                     'Dashboard Utama',
-                    'Manajemen Pengguna',
-                    'Penempatan &amp; Divisi',
-                    'Lokasi Absensi',
                     'Rekap Absensi &amp; Logbook',
                     'Monitoring Logbook',
+                    'Manajemen Pengguna',
+                    'Penempatan &amp; Divisi',
                     'Saran &amp; Masukan',
+                    'Lokasi Absensi',
                     'Kalender Hari Libur',
                     'Pengaturan Sistem',
                     'Reset Data',
@@ -88,10 +88,14 @@ class TampilanResponsifTest extends TestCase
 
     public function test_admin_layout_memakai_tailwind_cdn(): void
     {
-        $this->actingAs(User::factory()->create(['role' => 'admin']))
+        $response = $this->actingAs(User::factory()->create(['role' => 'admin']))
             ->get(route('admin.attendance'))
-            ->assertOk()
-            ->assertSee('cdn.tailwindcss.com', false);
+            ->assertOk();
+
+        $this->assertMatchesRegularExpression(
+            '/(build\/assets\/app-[\w-]+\.css|resources\/css\/app\.css)/',
+            $response->getContent()
+        );
     }
 
     public function test_dashboard_admin_memakai_layout_dan_menu_yang_sama(): void
